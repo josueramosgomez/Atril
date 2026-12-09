@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="logo-192.png">
+<link rel="apple-touch-icon" href="logo-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#080b16">
 <title>Atril de acordes</title>
 <meta name="claude:search" content="Una app para preparar hojas de acordes: pegas una canción copiada de cualquier web de acordes y la convierte en una hoja limpia con secciones, acordes de color sobre la letra y repeticiones resumidas. Permite transportar el tono, elegir fuente y color, guardar una biblioteca y setlists, leer en modo atril en tablet y exportar a PDF. Parecido a un cancionero o un lector de cifrados tipo OnSong.">
 <style>
@@ -12,6 +16,8 @@
    COLOUR stone ground, white paper, ink, orange accent (user-chosen chord colour)
    TYPE Inter for the app, the chosen sheet font for songs
    LAYOUT library rail at left, sheet fills the rest; on phones the rail becomes a drawer */
+@font-face{font-family:F-pop;src:url(fonts/Poppins_600SemiBold.ttf);font-weight:600;font-display:swap}
+@font-face{font-family:F-pop;src:url(fonts/Poppins_700Bold.ttf);font-weight:700;font-display:swap}
 @font-face{font-family:F-atk;src:url(fonts/AtkinsonHyperlegible_400Regular.ttf);font-weight:400;font-display:swap}
 @font-face{font-family:F-atk;src:url(fonts/AtkinsonHyperlegible_700Bold.ttf);font-weight:700;font-display:swap}
 @font-face{font-family:F-inter;src:url(fonts/Inter_400Regular.ttf);font-weight:400;font-display:swap}
@@ -26,7 +32,7 @@
 @font-face{font-family:F-literata;src:url(fonts/Literata_700Bold.ttf);font-weight:700;font-display:swap}
 @font-face{font-family:F-mono;src:url(fonts/JetBrainsMono_400Regular.ttf);font-weight:400;font-display:swap}
 @font-face{font-family:F-mono;src:url(fonts/JetBrainsMono_700Bold.ttf);font-weight:700;font-display:swap}
-:root{color-scheme:light dark;--bg:light-dark(#e9e5df,#161514);--side:light-dark(#fbfaf8,#1e1d1b);--ink:light-dark(#1b1a18,#ecebe8);--mut:light-dark(#6d6862,#a29d96);--line:light-dark(#d9d4cc,#34322f);--acc:#d9480f;--accs:light-dark(#fde6d8,#3a2317);--field:light-dark(#fff,#262523)}
+:root{color-scheme:light dark;--navy:#0b1424;--grn:#22c55e;--amb:#ffb000;--bg:light-dark(#edf1f6,#070c16);--side:light-dark(#ffffff,#0f1828);--ink:light-dark(#0b1424,#e9eef6);--mut:light-dark(#5d6b80,#93a1b7);--line:light-dark(#d6dde8,#1f2c42);--acc:light-dark(#109a4c,#22c55e);--accs:light-dark(#dcf6e6,#0f2e20);--field:light-dark(#fff,#132036)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -35,7 +41,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:var(--field);border-radius:10px;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 button:hover{border-color:var(--mut)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#06140c);font-weight:700}
 button.ghost{background:none;border-color:transparent}
 button.ico{width:40px;padding:0;justify-content:center;font-size:18px}
 input,select,textarea{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:16px;min-height:40px}
@@ -70,6 +76,9 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 main{display:flex;flex-direction:column;min-height:0;height:100%}
 .tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--side)}
 .tool .sp{flex:1}
+.lg{display:block;width:auto;max-width:100%}.lg-d{display:none}
+:root[data-theme=dark] .lg-l{display:none}:root[data-theme=dark] .lg-d{display:block}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .lg-l{display:none}:root:not([data-theme=light]) .lg-d{display:block}}
 .svd{font-size:13px;white-space:nowrap;padding:4px 10px;border-radius:999px;background:var(--bg);color:var(--mut)}
 .svd.g{color:#2b8a3e}
 .svd.w{color:var(--mut)}
@@ -186,14 +195,38 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 @media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}aside{position:fixed;inset:0 auto 0 0;width:min(340px,88vw);z-index:15;transform:translateX(-105%);transition:transform .2s}aside.open{transform:none;box-shadow:0 0 40px #0006}.drawer{display:inline-flex}.tool h1{max-width:60vw}}
 @media(max-width:600px){.tool{padding:8px 10px;gap:6px}.pv{padding:8px}.seg button{padding:0 8px}.srow{grid-template-columns:26px minmax(0,1fr) auto;}.srow .bt{grid-column:2/4;justify-content:flex-end}}
 @media(prefers-reduced-motion:reduce){aside{transition:none}}
+/* brand layer: navy rail like the logo, green actions, amber keys, Poppins headings */
+aside{--ink:#e9eef6;--mut:#8f9db3;--line:#1d2b42;--field:#132036;--bg:#16243b;--side:#0b1424;--acc:#22c55e;--accs:#123524;background:#0b1424;color:#e9eef6;border-right:0;color-scheme:dark}
+aside .lg-l{display:none!important}aside .lg-d{display:block!important}
+aside .brand{padding:16px 16px 10px}
+aside .tabs button{background:transparent}
+aside .tabs button.on{background:var(--grn);border-color:var(--grn);color:#06140c}
+aside .it .k{color:var(--amb)}
+aside .it.on{background:#132a22}
+aside .it.on .t{color:#c9f7d9}
+aside button.pri{color:#06140c}
+.sync.ok i{background:var(--grn)}
+h1,h2,h3.ct,.tool h1,.dlg h2,.welcome h2,.setv .nm,.card h3,.dlg h4,.stc strong{font-family:F-pop,F-inter,system-ui,sans-serif;font-weight:700}
+.tool{background:var(--side)}
+.sh-h h2,.sheet h3{font-family:inherit}
+.tool h1{font-size:20px;letter-spacing:-.015em}
+button{border-radius:12px}
+.seg{border-radius:12px}
+.seg button.on{background:var(--accs);color:var(--acc)}
+.welcome h2{letter-spacing:-.025em}
+.welcome h2 em{font-style:normal;color:var(--acc)}
+.xp select{color:light-dark(#9a6700,var(--amb))}
+.srow .n{color:light-dark(#9a6700,var(--amb))}
+.dlg{border:1px solid var(--line)}
+.stc.on{border-color:var(--grn);box-shadow:0 0 0 2px var(--grn)}
+.toast{background:var(--navy);color:#e9eef6;border:1px solid #1d2b42}
 </style>
 </head>
 <body>
 <div class="app">
   <aside id="side">
     <div class="brand">
-      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="5" y="3" width="20" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 8h7M9 12h12M9 16h9" stroke="#d9480f" stroke-width="2" stroke-linecap="round"/><path d="M15 20v7M9 27h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <b>Atril</b>
+      <img class="lg lg-l" src="logo-h-light.png" alt="atril" height="40"><img class="lg lg-d" src="logo-h-dark.png" alt="atril" height="40">
       <span class="sync" id="sync" title="Dónde se guardan tus canciones"><i></i><span>Conectando…</span></span>
     </div>
     <div class="tabs"><button id="tSongs" class="on">Canciones</button><button id="tSets">Setlists</button></div>
@@ -409,6 +442,7 @@ let tab='songs',cur=null,edit=false,pvMode='screen',narrowShow='edit';
 function songs(){return Object.values(S.songs).sort((a,b)=>(a.title||'').localeCompare(b.title||'','es'))}
 function sets(){return Object.values(S.sets).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.updated||0)-(a.updated||0))}
 function getSong(id){return id==='example'?EXAMPLE:S.songs[id]}
+function songName(s){return (s.title||'Sin título')+(s.artist&&s.artist.trim()?' - '+s.artist.trim():'')}
 function songKey(s){return s.key||A.detectKey(A.parseSong(s.body))}
 function semis(from,to){const a=A.keyInfo(from),b=A.keyInfo(to);if(!a||!b)return 0;let n=((b.i-a.i)%12+12)%12;return n>6?n-12:n}
 function fmtFor(s,n){const k=A.trKey(songKey(s),n);const flat=k?A.useFlats(k):n<0;return c=>A.trChord(c,n,P().acc,flat)}
@@ -535,10 +569,11 @@ async function makePDF(list,setInfo){
         doc.setLineDashPattern([],0)}
       const st=opStyle(o,pl);doc.setFont('S',st.b?'bold':'normal');doc.setFontSize(o.s);doc.setTextColor(st.c);doc.text(o.t,o.x,o.y)}
     if(footer){doc.setFont('S','normal');doc.setFontSize(8);doc.setTextColor(pl.mut);doc.text(footer,W/2,H-16,{align:'center'})}};
+  if(setInfo&&p.cover){try{const r=await fetch('logo-h-white.png');const bl=await r.blob();const du=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.readAsDataURL(bl)});setInfo.logo=du}catch(e){}}
   if(setInfo&&p.cover){const ops=[];let y=72;ops.push({k:'ti',x:48,y,t:setInfo.name||'Setlist',s:26});y+=26;
     if(setInfo.date)ops.push({k:'ml',x:48,y,t:fmtDate(setInfo.date),s:12}),y+=20;y+=10;ops.push({k:'rule',x:48,y,x2:W-48});y+=34;
     list.forEach((it,i)=>{const k=A.trKey(songKey(it.s),it.n);ops.push({k:'ly',x:48,y,t:(i+1)+'.  '+(it.s.title||''),s:17});if(k)ops.push({k:'ch',x:W-48-measurer('F-'+f.id)(k,p.bold,17),y,t:k,s:17});y+=30});
-    draw({ops},'')}
+    draw({ops},'');if(setInfo.logo){try{const pr=doc.getImageProperties(setInfo.logo),lw=120;doc.addImage(setInfo.logo,'PNG',W-48-lw,40,lw,lw*pr.height/pr.width)}catch(e){}}}
   list.forEach((it,i)=>{const pgs=pagesFor(it.s,it.n);pgs.forEach((pg,j)=>draw(pg,setInfo?`${setInfo.name||'Setlist'} · ${i+1}/${list.length}`+(pgs.length>1?` · hoja ${j+1}/${pgs.length}`:''):(pgs.length>1?`${j+1}/${pgs.length}`:'')))});
   return doc.output('blob');
 }
@@ -583,7 +618,7 @@ function renderMain(){
   const M=$('#main');if(ro){ro.disconnect();ro=null}
   const drawer=`<button class="ico drawer" id="drw" aria-label="Biblioteca">☰</button>`;
   if(!cur||(cur.t==='song'&&!getSong(cur.id))||(cur.t==='set'&&!S.sets[cur.id])){
-    M.innerHTML=`<div class="tool">${drawer}<h1>Atril</h1></div><div class="welcome"><h2>Pega una canción y tendrás tu hoja lista para el atril.</h2>
+    M.innerHTML=`<div class="tool">${drawer}<h1>Atril</h1></div><div class="welcome"><img class="lg lg-l" src="logo-h-light.png" alt="atril" style="width:min(300px,70vw);height:auto"><img class="lg lg-d" src="logo-h-dark.png" alt="atril" style="width:min(300px,70vw);height:auto"><h2>Pega una canción y tendrás tu hoja lista para el atril.</h2>
     <p>Copia la letra con acordes de LaCuerda, Ultimate Guitar, Cifra Club o donde sea, y pégala tal cual. Atril encuentra las secciones, los acordes y el tono, quita el menú de la web y resume las repeticiones.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="pri" id="wImp">＋ Pegar canción</button><button id="wSet">Nuevo setlist</button><button id="wEx">Ver ejemplo</button></div></div>`;
     $('#wImp').onclick=()=>importDlg();$('#wSet').onclick=()=>newSet();$('#wEx').onclick=()=>open('song','example');bindDrawer();return}
@@ -610,7 +645,7 @@ function renderMain(){
   $('#simp').onclick=e=>{const b=e.target.closest('button');if(b){P().simp=b.dataset.v;persist('prefs',P());renderMain()}};
   $('#pvm').onclick=e=>{const b=e.target.closest('button');if(b){pvMode=b.dataset.v;if(edit&&narrow)narrowShow='pv';renderMain()}};
   if($('#edB'))$('#edB').onclick=()=>{edit=!edit;narrowShow='edit';renderMain()};
-  $('#pdfB').onclick=()=>savePDF([{s,n}],null,s.title);
+  $('#pdfB').onclick=()=>savePDF([{s,n}],null,songName(s));
   $('#stB2').onclick=()=>stageOpen([{id:s.id,n}],0);
   if(edit)bindEditor(s);
   renderPreview();
