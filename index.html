@@ -946,7 +946,7 @@ function settingsDlg(){const p=P();
   <label class="f">Distribución<select id="pLay"><option value="auto">Automática: 1 hoja, 1 o 2 columnas</option><option value="1">1 columna en 1 hoja</option><option value="2">2 columnas en 1 hoja</option><option value="multi">Varias hojas, letra grande</option></select></label></div>
   ${DRIVE?`<h4>Google Drive</h4><p class="note">${gTok?'Conectado: tu biblioteca se guarda en el archivo atril-biblioteca.json de tu Drive y se sincroniza sola en todos los dispositivos donde entres con la misma cuenta.':'Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${gTok?'<button id="dSync">Sincronizar ahora</button><button id="dOff">Desconectar</button>':'<button class="pri" id="dOn">Conectar Google Drive</button>'}</div>`:''}
   <h4>Copia de seguridad</h4><p class="note">${(window.claude&&window.claude.use)?'Tus canciones se guardan online en tu cuenta de Claude, como texto plano (unos pocos KB por canción). ':''}Puedes descargar todo en un solo archivo de texto con formato ChordPro, y volver a cargarlo aquí cuando quieras.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bk">Descargar copia (.txt)</button><label class="f" style="display:inline-flex"><span class="note">Restaurar copia</span><input type="file" id="bkIn" accept=".txt,.cho,.chordpro,text/plain"></label></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bk">Descargar copia (.txt)</button><label class="f" style="display:inline-flex"><span class="note">Importar o restaurar (.txt, puedes elegir varios)</span><input type="file" id="bkIn" multiple accept=".txt,.cho,.chordpro,.crd,.pro,text/plain"></label></div>
   <div class="acts"><button class="pri" id="pOk">Listo</button></div>`);
   $('#pCols').value=p.cols;$('#pTh').value=p.theme;$('#pPa').value=p.paper;$('#pLay').value=p.pdfLayout;
   const ch=()=>{persist('prefs',p);applyPrefs();mcache.clear();if(cur)renderPreview()};
@@ -959,7 +959,7 @@ function settingsDlg(){const p=P();
   $('#pPa').onchange=e=>{p.paper=e.target.value;ch()};$('#pLay').onchange=e=>{p.pdfLayout=e.target.value;ch()};
   $('#dlg').querySelectorAll('[data-show]').forEach(c=>c.onchange=()=>{p.show[c.dataset.show]=c.checked;ch()});
   if($('#dOn'))$('#dOn').onclick=()=>{closeDlg();driveConnect()};if($('#dSync'))$('#dSync').onclick=()=>{closeDlg();driveSync()};if($('#dOff'))$('#dOff').onclick=()=>{driveDisconnect();closeDlg()};
-  $('#bk').onclick=backup;$('#bkIn').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(restore)};
+  $('#bk').onclick=backup;$('#bkIn').onchange=e=>{const fs=[...e.target.files];if(!fs.length)return;closeDlg();importFiles(fs)};
   $('#pOk').onclick=()=>{closeDlg();renderMain()};
 }
 function backup(){
@@ -968,18 +968,41 @@ function backup(){
   const txt=out.join('\n');
   saveFile('atril-copia.txt',txt).then(()=>toast('Copia descargada')).catch(e=>toast(e&&e.code==='declined'?'Cancelado':'No se pudo descargar'));
 }
-function restore(txt){let n=0,m=0;
+function parseTxt(txt,fname){const out={songs:[],sets:[]};txt=String(txt).replace(/\r\n?/g,'\n');
+  if(!/^\{(title|t|new_song|x_setlist)\s*[:}]/m.test(txt)){const r=A.clean(txt);if(!r.body.trim())return out;
+    out.songs.push({title:r.meta.title||String(fname||'').replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim()||'Sin título',artist:r.meta.artist||'',key:r.meta.key||'',bpm:r.meta.bpm||'',time:r.meta.time||'',singer:'',notes:'',transpose:0,body:r.body});return out}
   for(const chunk of txt.split(/^\{new_song\}\s*$/m)){
-    const sl=[...chunk.matchAll(/^\{x_setlist:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*)\}\s*$/gm)];
-    for(const x of sl){const st={id:uid('l'),name:x[1],date:x[2],items:[]};x[3].split(';').forEach(p=>{const [t,k]=p.split('=');const s=A.matchSong((t||'').trim(),songs());if(s)st.items.push({songId:s.id,key:(k||'').trim()})});S.sets[st.id]=st;persist('set',st);m++}
+    for(const x of chunk.matchAll(/^\{x_setlist:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*)\}\s*$/gm))out.sets.push({name:x[1],date:x[2],items:x[3].split(';').map(p=>{const [t,k]=p.split('=');return {title:(t||'').trim(),key:(k||'').trim()}}).filter(x=>x.title)});
     const body=chunk.replace(/^\{x_setlist:.*\}\s*$/gm,'');const meta={};
-    const lines=body.split('\n');const keep=[];const alts=[];let tgt=keep;for(const l of lines){const lg=l.match(/^\{x_lang:\s*(.*?)\s*\}\s*$/);if(lg){const a={lang:lg[1].toUpperCase(),lines:[]};alts.push(a);tgt=a.lines;continue}const d=l.match(/^\{(title|artist|key|tempo|time|x_singer|x_notes|x_transpose|x_lang0|x_view):\s*(.*)\}\s*$/);if(d)meta[d[1]]=d[2];else tgt.push(l)}
-    if(!meta.title||!keep.join('').trim())continue;
-    const ex=songs().find(s=>A.norm(s.title)===A.norm(meta.title));
-    const s=ex||{id:uid('s')};Object.assign(s,{title:meta.title,artist:meta.artist||'',key:meta.key||'',bpm:meta.tempo||'',time:meta.time||'',singer:meta.x_singer||'',notes:meta.x_notes||'',transpose:+meta.x_transpose||0,body:keep.join('\n').trim()});
+    const lines=body.split('\n');const keep=[];const alts=[];let tgt=keep;for(const l of lines){const lg=l.match(/^\{x_lang:\s*(.*?)\s*\}\s*$/);if(lg){const a={lang:lg[1].toUpperCase(),lines:[]};alts.push(a);tgt=a.lines;continue}const d=l.match(/^\{(title|t|artist|key|tempo|time|x_singer|x_notes|x_transpose|x_lang0|x_view):\s*(.*)\}\s*$/);if(d)meta[d[1]==='t'?'title':d[1]]=d[2];else tgt.push(l)}
+    let b=keep.join('\n').trim();if(!meta.title||!b)continue;
+    if(/\[[A-G][#b]?[^\]\s]*\]\S/.test(b)){const r=A.clean(b);b=r.body;if(!meta.key&&r.meta.key)meta.key=r.meta.key}
+    const s={title:meta.title.trim(),artist:meta.artist||'',key:meta.key||'',bpm:meta.tempo||'',time:meta.time||'',singer:meta.x_singer||'',notes:meta.x_notes||'',transpose:+meta.x_transpose||0,body:b};
     if(alts.length){s.lang=(meta.x_lang0||'ES').toUpperCase();s.alts=alts.map(x=>({lang:x.lang,body:x.lines.join('\n').trim()}));s.vl=meta.x_view||''}
-    S.songs[s.id]=s;persist('song',s);n++}
-  renderList();toast(`Restauradas ${n} canciones y ${m} setlists`);
+    out.songs.push(s)}
+  return out}
+async function importFiles(files){files=[...files];if(!files.length)return;
+  const all={songs:[],sets:[]};
+  for(const f of files){try{const r=parseTxt(await f.text(),f.name);all.songs.push(...r.songs);all.sets.push(...r.sets)}catch(e){}}
+  if(!all.songs.length&&!all.sets.length){toast('No encontré canciones en '+(files.length>1?'esos ficheros':'ese fichero'));return}
+  const kf=s=>A.norm(s.title)+'|'+A.norm(s.artist||'');
+  const have=new Map(songs().map(s=>[kf(s),s]));
+  const seen=new Map();for(const s of all.songs)seen.set(kf(s),s);// same song twice in the batch: the last one wins
+  const list=[...seen.values()],dups=list.filter(s=>have.has(kf(s)));
+  const apply=replace=>{let add=0,rep=0,skip=0,m=0;
+    for(const x of list){const ex=have.get(kf(x));
+      if(ex){if(!replace){skip++;continue}const keep={id:ex.id};for(const k of Object.keys(ex))delete ex[k];Object.assign(ex,keep,x);persist('song',ex);rep++;continue}
+      const s=Object.assign({id:uid('s')},x);S.songs[s.id]=s;persist('song',s);add++}
+    for(const x of all.sets){const ex=sets().find(t=>A.norm(t.name)===A.norm(x.name)&&(t.date||'')===(x.date||''));if(ex&&!replace)continue;
+      const st=ex||{id:uid('l'),name:x.name,date:x.date};st.items=[];x.items.forEach(it=>{const s=A.matchSong(it.title,songs());if(s)st.items.push({songId:s.id,key:it.key})});S.sets[st.id]=st;persist('set',st);m++}
+    renderList();if(cur&&cur.t==='song')renderMain();
+    toast([`${add} añadida${add===1?'':'s'}`,rep?`${rep} reemplazada${rep===1?'':'s'}`:'',skip?`${skip} repetida${skip===1?'':'s'} (no se tocaron)`:'',m?`${m} setlist${m===1?'':'s'}`:''].filter(Boolean).join(', ')+(files.length>1?` · ${files.length} ficheros`:''),6000)};
+  if(!dups.length&&!all.sets.some(x=>sets().some(t=>A.norm(t.name)===A.norm(x.name)&&(t.date||'')===(x.date||'')))){apply(false);return}
+  dlg(`<h2>Canciones que ya tienes</h2><p class="note">${dups.length?`${dups.length} de las ${list.length} canciones ya están en tu biblioteca (mismo título y artista)${all.sets.length?', y quizá algún setlist':''}:`:'Algún setlist ya está en tu biblioteca (mismo nombre y fecha).'}</p>
+  <div class="plist" style="max-height:30vh;overflow:auto">${dups.map(s=>`<div class="prow"><b>${esc(songName(s))}</b></div>`).join('')}</div>
+  <p class="note">Las demás se añaden en cualquier caso. Nunca se borra nada de tu biblioteca.</p>
+  <div class="acts"><button id="dSkip">Saltar las repetidas</button><button class="pri" id="dRep">Reemplazar las repetidas</button></div>`);
+  $('#dSkip').onclick=()=>{closeDlg();apply(false)};$('#dRep').onclick=()=>{closeDlg();apply(true)};
 }
 
 /* ---------- dialogs ---------- */
