@@ -144,6 +144,11 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .ln.tx{display:block;white-space:pre-wrap}
 .gap{height:.45em}
 .ln.an{display:block;color:var(--an);font-style:italic;font-size:.88em;margin:.1em 0 .25em}
+.ln.bars{display:flex;flex-wrap:wrap;align-items:baseline;row-gap:.2em;margin:.05em 0 .2em}
+.bar{display:inline-flex;gap:.5em;align-items:baseline;min-width:4.4em;padding:0 .55em;border-left:2px solid color-mix(in srgb,var(--pi) 45%,transparent)}
+.bar.end{min-width:0;padding:0;align-self:stretch}
+.bar .c b{color:var(--cc);font-weight:var(--cw)}.bar .y{opacity:.5}
+.nt2 .rep{display:inline-block;font-size:.82em;font-weight:700;padding:0 .4em;border-radius:.6em;background:color-mix(in srgb,var(--cc) 18%,transparent);color:var(--cc);margin-right:.3em}
 .ln.l2{display:block;color:color-mix(in srgb,var(--pi) 52%,var(--pb));font-style:italic;font-size:.9em;margin:-.05em 0 .3em;white-space:pre-wrap}
 .l2b{margin-top:.35em}
 .iss{font-size:13px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,#ffb000 16%,transparent);margin-bottom:6px}.iss.ok{background:color-mix(in srgb,#22c55e 14%,transparent)}.iss ul{margin:4px 0 0 18px;padding:0}
@@ -509,6 +514,7 @@ function metaParts(s,n){const p=P().show,m=[],l=[];const k=A.trKey(songKey(s),n)
   if(p.key&&k)m.push('Tono: '+k+(n?` (orig. ${songKey(s)})`:''));if(p.bpm&&s.bpm)m.push(s.bpm+' BPM');if(p.time&&s.time)m.push(s.time);
   if(p.artist&&s.artist)l.push(s.artist);if(p.singer&&s.singer)l.push('Canta: '+s.singer);
   return {m,l,notes:p.notes?(s.notes||''):''}}
+function noteH(t){const m=String(t).match(/^x(\d+)(.*)$/);return m?`<b class="rep">x${m[1]}</b>${esc(m[2])}`:esc(t)}
 function sheetHTML(s,n,setNote){
   const mel=melFor(s,n),fmt=fmtFor(s,n),co=modeOf(s)==='chords',song=songModel(s),l2=t=>t?`<div class="ln l2">${esc(t)}</div>`:'',blocks=A.buildBlocks(song,modeOf(s)),mp=metaParts(s,n);
   let h=`<div class="sh-h"><div class="tt"><h2>${esc(s.title||'Sin título')}</h2><div class="mr">${mp.m.map(x=>`<span>${esc(x)}</span>`).join('')}</div></div>`+
@@ -524,11 +530,12 @@ function sheetHTML(s,n,setNote){
       if(it.k==='mel'){if(P().showMel)h+=`<div class="ln mel">♪ ${esc(mel(it.t))}</div>`;continue}
       if(it.k==='tx'){h+=`<div class="ln tx">${esc(it.t)}</div>`+l2(it.t2);continue}
       if(b.lyricsOnly){if(it.k==='pair')h+=`<div class="ln tx">${esc(it.t.trim())}</div>`+l2(it.t2);continue}
-      if(it.k==='ch'){h+=`<div class="ln co">${it.cl.tk.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}${it.cl.note?`<span class="nt2">${esc(it.cl.note)}</span>`:''}</div>`;continue}
+      if(it.k==='ch'&&it.cl.bars){h+=`<div class="ln bars">${it.cl.bars.map(b=>`<span class="bar">${b.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}</span>`).join('')}<span class="bar end"></span>${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
+      if(it.k==='ch'){h+=`<div class="ln co">${it.cl.tk.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
       const ss=A.segs(it,fmt);let g='',out='';
       ss.forEach(x=>{g+=`<span class="s${x.join?' j':''}"><span class="c${x.sym?' y':''}${x.c?'':' e'}">${x.c?(x.sym?esc(x.c):'<b>'+esc(x.c)+'</b>'):''}</span><span class="l">${esc(x.t)||' '}</span></span>`;if(!x.join){out+=`<span class="g">${g}</span>`;g=''}});
       if(g)out+=`<span class="g">${g}</span>`;
-      h+=`<div class="ln">${out}${it.cl.note?`<span class="nt2">${esc(it.cl.note)}</span>`:''}</div>`+l2(it.t2);
+      h+=`<div class="ln">${out}${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`+l2(it.t2);
     }
     if(b.alt&&b.alt.length&&b.items.length)h+=`<div class="l2b">${b.alt.map(l2).join('')}</div>`;
     h+='</section>';
@@ -563,14 +570,20 @@ function pdfModel(s,n,setNote){const mp=metaParts(s,n);return {setNote:P().showA
 function pagesFor(s,n,setNote){
   const p=P(),[W,H]=PAPER[p.paper]||PAPER.letter,f=FONTS.find(f=>f.id===p.font)||FONTS[0];
   const base={W,H,margin:36,measure:measurer(`F-${f.id}`),fmt:fmtFor(s,n),mel:melFor(s,n),showAnn:p.showAnn,showMel:p.showMel,bold:p.bold,chordsOnly:modeOf(s)==='chords'};
-  const model=pdfModel(s,n,setNote);
+  let model=pdfModel(s,n,setNote);
   const L=(size,cols)=>A.layoutPages(model,Object.assign({},base,{size,cols}));
   const best=(cols,hi,lo)=>{for(let z=hi;z>=lo;z-=0.5){const pg=L(z,cols);if(pg.length===1)return {pg,z}}return null};
   if(p.pdfLayout==='multi')return L(12,1);
   if(p.pdfLayout==='1'){const b=best(1,15,9);return b?b.pg:L(11.5,1)}
   if(p.pdfLayout==='2'){const b=best(2,13,8);return b?b.pg:L(10.5,2)}
-  const a=best(1,15,9.5),b=best(2,13,8);
-  if(a&&(!b||a.z>=b.z*0.9))return a.pg;if(b)return b.pg;return L(11.5,1);
+  // one song per page: bigger single column if it fits, else 2 or 3 columns, smaller text,
+  // and as a last resort the next more compact format
+  const order=['full','ident','compact','ultra','chords'];let mi=Math.max(0,order.indexOf(modeOf(s)));
+  for(;;){const a=best(1,15,9.5),b2=best(2,13,7.5);
+    if(a&&(!b2||a.z>=b2.z*0.9))return a.pg;if(b2)return b2.pg;
+    const c3=best(3,10,7);if(c3)return c3.pg;
+    if(mi>=order.length-1)break;mi++;model=Object.assign({},model,{blocks:A.buildBlocks(songModel(s),order[mi])});base.chordsOnly=order[mi]==='chords'}
+  const c3=best(3,9,5.5);return c3?c3.pg:L(7,3);
 }
 function opStyle(o,pl){const p=P();
   switch(o.k){case 'ch':return {b:p.bold,c:pl.cc};case 'ti':return {b:true,c:pl.tc};case 'mr':return {b:true,c:pl.ink};

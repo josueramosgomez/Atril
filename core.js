@@ -47,7 +47,37 @@ function trKey(k,n){const ki=keyInfo(k);return ki?keyName(ki.i+n,ki.minor):''}
 
 /* ---------- line classification ---------- */
 function toks(line){const out=[];line.replace(/\S+/g,(m,i)=>{out.push({t:m,col:i});return m});return out}
-function chordLine(line){const r=chordLine0(line);if(r&&r.tk.some(k=>k.c)){const rp=/^\(?(x\s?\d+|\d+\s?x)\)?$/i;const tail=[];while(r.tk.length&&rp.test(r.tk[r.tk.length-1].t))tail.unshift(r.tk.pop().t);if(tail.length)r.note=(tail.join(' ')+(r.note?' '+r.note:''))}return r}
+// repeat marks in any spelling -> {n, rest}: x2, 2x, (x2), [x3], 3 veces, bis, (repeat), repetir...
+function normRep(note){let n=0,s=String(note||'');
+  s=s.replace(/\[\s*x\s?(\d+)\s*\]|\(\s*x\s?(\d+)\s*\)|\(\s*(\d+)\s?x\s*\)|(?:^|\s)[x×]\s?(\d+)(?=\s|$|[,;.)])|(?:^|\s)(\d+)\s?[x×](?=\s|$|[,;.)])|\b(\d+)\s?(?:veces|times)\b/gi,(m,a,b,c,d,e,f)=>{n=+(a||b||c||d||e||f);return ' '});
+  if(!n)s=s.replace(/\(?\b(bis|repeat|rep|repetir|repite|repetimos|repeat twice)\b\.?\)?/i,()=>{n=2;return ' '});
+  s=s.replace(/\(\s*\)|\[\s*\]/g,' ').replace(/^[\s,;·:\-]+|[\s,;·:\-]+$/g,'').replace(/\s+/g,' ').trim();return {n,rest:s}}
+function repNote(n,rest){return [n>1?'x'+n:'',rest||''].filter(Boolean).join(' ')}
+function chordLine(line){
+  let l=line;
+  if(/\|/.test(l))l=l.replace(/\|\|:|:\|\||\|:|:\||\|\||\|/g,m=>' '+m+' ');
+  l=l.replace(/\S+/g,t=>{const m=t.match(/^(.+?)(\/+)$/);if(m&&parseChord(m[1]))return m[1]+' '+m[2].split('').join(' ');if(/^\/{2,}$/.test(t))return t.split('').join(' ');return t});
+  const r=chordLine0(l);if(!r||!r.tk.some(k=>k.c))return r;
+  const rp=/^(\(?(x\s?\d+|\d+\s?x)\)?|\[x\d+\])$/i;const tail=[];while(r.tk.length&&rp.test(r.tk[r.tk.length-1].t))tail.unshift(r.tk.pop().t);if(tail.length)r.note=(tail.join(' ')+(r.note?' '+r.note:''));
+  const isBar=t=>/^(\|\|?:?|:?\|\|?)$/.test(t);
+  const bars=r.tk.some(k=>isBar(k.t));
+  let rep=false;const fb=r.tk.find(k=>!k.c&&k.s),lb=[...r.tk].reverse().find(k=>!k.c&&k.s);
+  if(fb&&/^\|{1,2}:$/.test(fb.t)&&lb&&/^:\|{1,2}$/.test(lb.t))rep=true;
+  const out=[];
+  for(const k of r.tk){if(k.c){out.push(k);continue}
+    let t=k.t;
+    if(isBar(t)){if(bars)out.push(Object.assign({},k,{t:'|'}));continue}
+    if(/^n\.?c\.?$/i.test(t)){out.push(Object.assign({},k,{t:'N.C.'}));continue}
+    if(/^\*+$|^~+$/.test(t))continue;
+    if(/^-+$/.test(t)){if(bars)for(let i=0;i<t.length;i++)out.push({t:'/',col:k.col+i,s:1});continue}
+    if(/^\.+$/.test(t)){for(let i=0;i<t.length;i++)out.push({t:'/',col:k.col+i,s:1});continue}
+    out.push(k)}
+  r.tk=out;
+  const nr=normRep(r.note);if(rep&&!nr.n)nr.n=2;r.note=repNote(nr.n,nr.rest);
+  if(!bars&&r.tk.some(k=>k.t==='/')&&r.tk[0].c){const gs=[];for(const k of r.tk){if(k.c||k.t==='N.C.')gs.push([k]);else if(k.t==='/'&&gs.length)gs[gs.length-1].push(k);else{gs.length=0;break}}
+    if(gs.length>1&&gs.every(g=>g.length===gs[0].length)&&gs[0].length>=3){r.bars=gs;r.tk=gs.flat();return r}}
+  if(bars){const bs=[];let cur=[];for(const k of r.tk){if(k.t==='|'){if(cur.length)bs.push(cur);cur=[]}else cur.push(k)}if(cur.length)bs.push(cur);r.bars=bs;r.tk=r.tk.filter(k=>k.t!=='|')}
+  return r}
 function chordLine0(line){
   // pull out parenthetical notes that hold words
   let note='';
@@ -190,6 +220,8 @@ function clean(raw){
 // rewrite chord line in American notation, keeping columns
 function respell(line,cl){
   cl=cl||chordLine(line);if(!cl)return line;
+  const ct=k=>k.c?k.c.pre+chordStr(k.c)+k.c.post:k.t;
+  if(cl.bars){const lead=(line.match(/^\s*/)||[''])[0];return lead+'| '+cl.bars.map(b=>b.map(ct).join(' ')).join(' | ')+' |'+(cl.note?'   '+cl.note:'')}
   let o='';
   for(const k of cl.tk){const t=k.c?k.c.pre+chordStr(k.c)+k.c.post:k.t;const pos=Math.max(k.col,o.length?o.length+1:0);o=o.padEnd(pos)+t}
   if(cl.note)o+=(o?'   ':'')+cl.note;
@@ -201,7 +233,7 @@ function parseSong(body){
   const L=String(body||'').split('\n');const secs=[];let cur=null;
   const start=(name)=>{cur={name,items:[],note:'',reps:1};
     if(name){let n=name;const pm=n.match(/\s*(\([^)]*\))\s*$/);if(pm&&!/^\(\s*x?\s?\d+\s?x?\s*\)$/i.test(pm[1])){cur.note=pm[1].slice(1,-1);n=n.slice(0,pm.index)}
-      const rm=n.match(/\s*(?:\(?\s*x\s?(\d+)\s*\)?|\(?(\d+)\s?x\)?)\s*$/i);if(rm&&rm.index>0){cur.reps=+(rm[1]||rm[2]);n=n.slice(0,rm.index)}cur.name=n.trim()}
+      const rm=n.match(/\s*(?:\(?\s*x\s?(\d+)\s*\)?|\(?(\d+)\s?x\)?|\[\s*x\s?(\d+)\s*\]|\(?\s*(bis|repetir|repeat)\s*\)?)\s*$/i);if(rm&&rm.index>0){cur.reps=rm[4]?2:+(rm[1]||rm[2]||rm[3]);n=n.slice(0,rm.index)}cur.name=n.trim()}
     secs.push(cur)};
   for(let i=0;i<L.length;i++){
     const l=L[i].replace(/\s+$/,''),s=l.trim();
@@ -218,7 +250,11 @@ function parseSong(body){
       else cur.items.push({k:'ch',cl});continue}
     splitPhrases({k:'tx',t:l.replace(/\s+$/,'')}).forEach(x=>{x.t=x.t.trim();cur.items.push(x)});
   }
-  for(const s of secs){while(s.items.length&&s.items[s.items.length-1].k==='gap')s.items.pop();finSec(s)}
+  const sigOf=it=>(it.cl.bars?'B':'')+it.cl.tk.map(k=>k.t).join(' ')+'#'+normRep(it.cl.note).rest;
+  for(const s of secs){const its=[];for(const it of s.items){const p=its[its.length-1];
+      if(it.k==='ch'&&p&&p.k==='ch'&&sigOf(p)===sigOf(it)){const a=normRep(p.cl.note),b=normRep(it.cl.note);p.cl=Object.assign({},p.cl,{note:repNote((a.n||1)+(b.n||1),a.rest)});continue}
+      its.push(it)}s.items=its;
+    while(s.items.length&&s.items[s.items.length-1].k==='gap')s.items.pop();finSec(s)}
   return {secs:secs.filter(s=>s.name||s.items.length)};
 }
 function annLine(s){const m=s.match(/^(?:\/\/|>|!|✎|nota\s*:|note\s*:)\s*(.*)$/i);return m?m[1]:null}
@@ -450,6 +486,14 @@ function layoutPages(model,opts){
       if(it.k==='tx'||(b.lyricsOnly&&it.k==='pair')){const t=it.k==='tx'?it.t:it.t.trim();
         for(const ln of wrapText(t,colW,false,sz))rows.push({h:lh.tx,ops:[{k:'ly',x:0,dy:sz,t:ln,s:sz}]});if(it.t2)addT2(it.t2);continue}
       if(b.lyricsOnly&&it.k==='ch')continue;
+      if(it.k==='ch'&&it.cl.bars){let x=0,ops=[];const g=opts.measure(' ',false,sz),cellMin=opts.measure('Am7/G',true,sz)+g*4;
+        for(const b of it.cl.bars){const parts=b.map(k=>{const t=k.c?opts.fmt(k.c):k.t;return {k,t,w:opts.measure(t,!!k.c&&opts.bold,sz)}});
+          const cw=Math.max(cellMin,g*2+parts.reduce((a,q)=>a+q.w+g*1.8,0)+g);
+          if(x+cw>colW&&x>0){ops.push({k:'sym',x,dy:sz,t:'|',s:sz});rows.push({h:lh.tx,ops});ops=[];x=0}
+          ops.push({k:'sym',x,dy:sz,t:'|',s:sz});let xx=x+g*2;for(const q of parts){ops.push({k:q.k.c?'ch':'sym',x:xx,dy:sz,t:q.k.c?q.k.c.pre+q.t+q.k.c.post:q.t,s:sz});xx+=q.w+g*1.8}x+=cw}
+        ops.push({k:'sym',x,dy:sz,t:'|',s:sz});x+=g*2;
+        if(it.cl.note){const w=opts.measure(it.cl.note,true,sz*0.85);if(x+w>colW&&x>0){rows.push({h:lh.tx,ops});ops=[];x=0}ops.push({k:'nt',x,dy:sz,t:it.cl.note,s:sz*0.85})}
+        rows.push({h:lh.tx,ops});continue}
       if(it.k==='ch'){let x=0,ops=[];const g=opts.measure('  ',false,sz);
         for(const k of it.cl.tk){const t=k.c?opts.fmt(k.c):k.t,w=opts.measure(t,!!k.c&&opts.bold,sz);
           if(x+w>colW&&x>0){rows.push({h:lh.tx,ops});ops=[];x=0}
@@ -510,5 +554,5 @@ function matchSong(title,songs){
   return bs>=1.6?best:null;
 }
 
-G.Atril={annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
+G.Atril={annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
 })(typeof window!=='undefined'?window:globalThis);
