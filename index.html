@@ -538,7 +538,7 @@ function sheetHTML(s,n,setNote){
       if(it.k==='ch'&&it.cl.bars){h+=`<div class="ln bars">${it.cl.bars.map(b=>`<span class="bar">${b.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}</span>`).join('')}<span class="bar end"></span>${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
       if(it.k==='ch'){h+=`<div class="ln co">${it.cl.tk.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
       const ss=A.segs(it,fmt);let g='',out='';
-      ss.forEach(x=>{g+=`<span class="s${x.join?' j':''}"><span class="c${x.sym?' y':''}${x.c?'':' e'}">${x.c?(x.sym?esc(x.c):'<b>'+esc(x.c)+'</b>'):''}</span><span class="l">${esc(x.t)||' '}</span></span>`;if(!x.join){out+=`<span class="g">${g}</span>`;g=''}});
+      ss.forEach(x=>{g+=`<span class="s${x.join?' j':''}"><span class="c${x.sym?' y':''}${x.c?'':' e'}">${x.c?(x.sym?esc(x.c):'<b>'+esc(x.c)+'</b>'):''}</span><span class="l">${esc(x.t)||' '}</span></span>`;if(!x.join&&!x.glue){out+=`<span class="g">${g}</span>`;g=''}});
       if(g)out+=`<span class="g">${g}</span>`;
       h+=`<div class="ln">${out}${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`+l2(it.t2);
     }

@@ -271,6 +271,12 @@ function parseSong(body){
         if(it.k==='pair'){const a=normRep(it.cl.note);its.push(Object.assign({},it,{t,cl:Object.assign({},it.cl,{note:repNote(a.n||nr.n||2,a.rest)})}));continue}
         its.push(Object.assign({},it,{t,note:tag}));continue}
       its.push(it)}s.items=its}
+  // a lone short chord line right after a lyric line is played at the end of that line: join it there
+  for(const s of secs){const its=[];for(const it of s.items){const p=its[its.length-1];
+      if(it.k==='ch'&&!it.cl.bars&&!it.cl.note&&p&&p.k==='pair'&&!p.cl.note){const ch=it.cl.tk.filter(k=>k.c);
+        if(ch.length&&ch.length<=2&&ch.length===it.cl.tk.length){const t=p.t.replace(/\s+$/,'');let col=t.length+2;const last=p.cl.tk[p.cl.tk.length-1];if(last)col=Math.max(col,last.col+last.t.length+1);
+          const tk=p.cl.tk.slice();ch.forEach(k=>{tk.push(Object.assign({},k,{col}));col+=k.t.length+1});its[its.length-1]=Object.assign({},p,{t,cl:Object.assign({},p.cl,{tk})});continue}}
+      its.push(it)}s.items=its}
   const sigOf=it=>(it.cl.bars?'B':'')+it.cl.tk.map(k=>k.t).join(' ')+'#'+normRep(it.cl.note).rest;
   for(const s of secs){const its=[];for(const it of s.items){const p=its[its.length-1];
       if(it.k==='ch'&&p&&p.k==='ch'&&sigOf(p)===sigOf(it)){const a=normRep(p.cl.note),b=normRep(it.cl.note);p.cl=Object.assign({},p.cl,{note:repNote((a.n||1)+(b.n||1),a.rest)});continue}
@@ -477,8 +483,9 @@ function segs(item,fmt){
     while(j<parts.length&&first.length<need){first+=parts[j];j++}
     out.push({c:r.c,sym:r.sym,t:first});for(;j<parts.length;j++)out.push({c:null,t:parts[j]});}
   for(let i=0;i<out.length;i++){const a=out[i],b=out[i+1];a.join=!!(b&&a.t&&/\S$/.test(a.t)&&/^\S/.test(b.t))}
-  // remove empty leading chordless pieces
-  return out.filter(s=>s.c||s.t);
+  // a chord after the end of the text stays on the same row as the last word
+  const fo=out.filter(s=>s.c||s.t);const L=fo[fo.length-1];if(fo.length>1&&L.c&&!L.t.trim())fo[fo.length-2].glue=true;
+  return fo;
 }
 
 /* ---------- page layout (points) ---------- */
@@ -544,7 +551,7 @@ function layoutPages(model,opts){
       // pair
       const ss=segs(it,opts.fmt);
       // group by join
-      const groups=[];let g=[];ss.forEach(s=>{g.push(s);if(!s.join){groups.push(g);g=[]}});if(g.length)groups.push(g);
+      const groups=[];let g=[];ss.forEach(s=>{g.push(s);if(!s.join&&!s.glue){groups.push(g);g=[]}});if(g.length)groups.push(g);
       let x=0,ops=[];const sp=opts.measure(' ',false,sz);
       const flush=()=>{const hc=ops.some(o=>o.k==='ch'||o.k==='sym');if(!hc)ops.forEach(o=>{o.dy-=lh.ch*0.85});rows.push({h:(hc?lh.ch:lh.ch*0.15)+lh.ly,ops});ops=[];x=0};
       for(const gr of groups){
