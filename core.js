@@ -276,6 +276,7 @@ function parseSong(body){
     if(cl){const nx=L[i+1];
       if(nx!==undefined&&nx.trim()&&!chordLine(nx)&&!headerOf(nx.trim())&&annLine(nx.trim())===null&&melLine(nx)===null){splitPhrases({k:'pair',cl,t:nx.replace(/\s+$/,'')}).forEach(x=>{x.ln=i+1;cur.items.push(x)});i++}
       else cur.items.push({k:'ch',cl});continue}
+    if(/^[xX]$/.test(s))continue;
     splitPhrases({k:'tx',t:l.replace(/\s+$/,'')}).forEach(x=>{x.t=x.t.trim();x.ln=i;cur.items.push(x)});
   }
   for(const s of secs){let open=-1;const lyr=s.items.filter(it=>it.k==='pair'||it.k==='tx');
@@ -340,6 +341,30 @@ function splitPhrases(it){
     return o});
 }
 // collapse a section whose lines repeat (same lyrics every p lines) into runs with "xN"
+// inside one section: the same lines sung again right after -> written once with xN; if the chords change, the repeat shows chords only
+function foldRepeats(s){
+  const its=s.items;const ix=[];its.forEach((it,i)=>{if(it.k!=='gap')ix.push(i)});const n=ix.length;if(n<2)return s;
+  const lk=i=>i.k==='ch'?'CH:'+i.cl.tk.map(k=>k.t).join(' '):(i.t||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ]+/g,'');
+  const ck=i=>i.cl?i.cl.tk.filter(k=>k.c).map(k=>chordStr(k.c)).join(' '):'';
+  const lyr=i=>i.k==='pair'||i.k==='tx';
+  const out=[];let j=0,changed=false;
+  while(j<n){let best=null;
+    for(let p=1;j+2*p<=n;p++){const blk=ix.slice(j,j+p).map(k=>its[k]);if(!blk.some(lyr)||!blk.every(x=>lyr(x)||x.k==='ch'))continue;
+      const key=blk.map(lk).join('|');let r=1;while(j+(r+1)*p<=n&&ix.slice(j+r*p,j+(r+1)*p).map(k=>lk(its[k])).join('|')===key)r++;
+      if(r>=2&&(!best||p*r>best.p*best.r))best={p,r}}
+    if(!best){out.push(its[ix[j]]);if(j+1<n&&ix[j+1]>ix[j]+1)out.push({k:'gap'});j++;continue}
+    changed=true;const {p,r}=best;const copies=[];for(let c=0;c<r;c++)copies.push(ix.slice(j+c*p,j+(c+1)*p).map(k=>its[k]));
+    const runs=[];for(const cp of copies){const key=cp.map(ck).join('#'),last=runs[runs.length-1];if(last&&last.key===key)last.n++;else runs.push({key,items:cp,n:1})}
+    runs.forEach((rn,q)=>{let items=rn.items;
+      if(q>0)items=items.filter(x=>x.cl).map(x=>({k:'ch',cl:x.cl}));
+      items=items.map(x=>Object.assign({},x));
+      const last=items[items.length-1];
+      if(last){const extra=[q>0&&p>1?'misma letra':''].filter(Boolean).join(' ');
+        if(rn.n>1||extra){if(last.cl){const a=normRep(last.cl.note);last.cl=Object.assign({},last.cl,{note:repNote((a.n||1)*rn.n,[a.rest,extra].filter(Boolean).join(' '))})}else last.note=repNote(rn.n,extra)}}
+      out.push(...items)});
+    j+=p*r;if(j<n&&ix[j]>ix[j-1]+1)out.push({k:'gap'})}
+  if(!changed)return s;
+  return finSec(Object.assign({},s,{items:out}))}
 function splitRepeats(s){
   const its=s.items.filter(i=>i.k!=='gap'),n=its.length;if(n<2)return [s];
   const lk=i=>i.k==='ch'?'CH:'+i.cl.tk.map(k=>k.t).join(' '):(i.t||'').toLowerCase().replace(/[^a-z0-9ñáéíóúü]+/g,' ').trim();
@@ -353,28 +378,29 @@ function splitRepeats(s){
 // attach a second-language version: line by line when the lyric lines match, else whole section below
 const CANON=[[/^(verso|verse|estrofa|(?:primera|segunda|tercera|cuarta|quinta|primeira|terceira|quarta|1[aª]|2[aª]|3[aª])\s+(?:parte|estrofa)|parte\b|\d\s*\S*\s+(?:verso|estrofa|verse))/,'v'],[/^(pre[\s-]?coro|precoro|pre[\s-]?chorus|prechorus|pre[\s-]?estribillo|pr[eé][\s-]?refr)/,'p'],[/^(coro|chorus|estribillo|refr[aáã]n|refr[aã]o|refrain|hook)/,'c'],[/^(puente|bridge|ponte)/,'b'],[/^(intro|introducci[oó]n|entrada)/,'i'],[/^(final|outro|coda|ending|fin|cierre|salida|tag)/,'o']];
 function canon(s){const n=(s.name||'').toLowerCase().trim();for(const [re,k] of CANON)if(re.test(n))return k;return s.base||n}
+// a list without the groups of lines that are sung again right after (same words): only the first time stays
+function keepFirst(arr,f){const k=arr.map(x=>String(f(x)||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ]+/g,''));const out=[];let j=0;
+  while(j<arr.length){let best=0,bp=0;for(let p=1;j+2*p<=arr.length;p++){let r=1;while(j+(r+1)*p<=arr.length&&k.slice(j+r*p,j+(r+1)*p).join('|')===k.slice(j,j+p).join('|'))r++;if(r>1&&p*r>best){best=p*r;bp=p}}
+    if(best){out.push(...arr.slice(j,j+bp));j+=best}else{out.push(arr[j]);j++}}
+  return out}
 function pairSong(a,b,label,braw){
   const lyr=s=>s.items.filter(it=>(it.k==='pair'||it.k==='tx')&&(it.t||'').trim());
   const as=a.secs.filter(s=>lyr(s).length),bs=b.secs.filter(s=>lyr(s).length);const used=new Map();
-  // how well do the two versions line up? if badly, show the second one whole, after the first
-  {let ok=0,tot=0;const um=new Set();
-    as.forEach((s,i)=>{let t=null;if(as.length===bs.length)t=bs[i];else{const c=canon(s),occ=as.slice(0,i).filter(x=>canon(x)===c).length;t=bs.filter(x=>canon(x)===c)[occ]||null}
-      if(t&&!um.has(t)){um.add(t);if(lyr(t).length===lyr(s).length)ok+=lyr(t).length}});
-    bs.forEach(t=>{tot+=lyr(t).length});
-    if(tot&&ok/tot<0.5){const src=b;
-      a.secs.push(finSec({name:'— '+(label||'Otra versión')+' —',items:[],reps:1,note:'',div:true}));
-      src.secs.filter(t=>t.items.length).forEach(t=>a.secs.push(finSec({name:t.name,reps:t.reps,items:t.items,note:t.note,only2:true})));
-      a.split=true;return a}}
+  const sameShape=as.length===bs.length&&as.every((s,i)=>canon(s)===canon(bs[i]));
+  // always line under line: sections matched by type (verse, chorus, bridge…), lines spread evenly when the counts differ
   as.forEach((s,i)=>{let t=null;
-    if(as.length===bs.length)t=bs[i];
-    else{const c=canon(s),occ=as.slice(0,i).filter(x=>canon(x)===c).length;t=bs.filter(x=>canon(x)===c)[occ]||null}
+    if(sameShape)t=bs[i];
+    else{const c=canon(s),occ=as.slice(0,i).filter(x=>canon(x)===c).length,cs=bs.filter(x=>canon(x)===c);t=cs[occ]||cs[cs.length-1]||null;
+      if(!t&&as.length===bs.length)t=bs[i]}
     if(!t)return;used.set(t,s);
-    const la=lyr(s),lb=lyr(t).map(it=>it.t.trim());
-    if(la.length===lb.length)la.forEach((it,j)=>{it.t2=lb[j]});else s.alt=lb});
+    const la=keepFirst(lyr(s),it=>it.t),lb=keepFirst(lyr(t),it=>it.t).map(it=>it.t.trim());const na=la.length,nb=lb.length;
+    if(nb<=na)lb.forEach((x,k)=>{const it=la[Math.floor(k*na/nb)];it.t2=it.t2?it.t2+' / '+x:x});
+    else la.forEach((it,j)=>{const x=lb.slice(Math.floor(j*nb/na),Math.floor((j+1)*nb/na));if(x.length)it.t2=x.join(' / ')})});
   // sections that only the second version has are kept, with their own chords, after the section they follow
+  const seen=new Set([...used.keys()].map(t=>t.txt));
   let after=-1;const ins=[];
   for(const t of b.secs){if(used.has(t)){after=a.secs.indexOf(used.get(t));continue}
-    if(!t.items.length||!lyr(t).length)continue;
+    if(!t.items.length||!lyr(t).length||seen.has(t.txt))continue;seen.add(t.txt);
     const x=finSec({name:t.name,reps:t.reps,items:t.items,note:[t.note,'solo en '+(label||'la otra versión')].filter(Boolean).join(' · '),only2:true});ins.push({after,x})}
   for(let i=ins.length-1;i>=0;i--){const {after,x}=ins[i];a.secs.splice(after<0?a.secs.length:after+1,0,x)}
   return a;
@@ -478,7 +504,7 @@ function buildBlocks(song,mode){
   const findName=(name)=>{for(let i=full.length-1;i>=0;i--)if(full[i].name===name)return full[i];
     const b=(name.match(SEC_RE)||[''])[0].toLowerCase().replace(/[\s-]/g,'');
     if(b)for(let i=full.length-1;i>=0;i--)if(full[i].base===b)return full[i];return null};
-  for(const s of (mode==='full'?song.secs:song.secs.flatMap(splitRepeats))){
+  for(const s of (mode==='full'?song.secs:song.secs.flatMap(splitRepeats).map(foldRepeats))){
     let target=null,endNote='';
     if(!s.items.length){target=findName(s.name);
       if(!target){blocks.push({name:s.name,reps:s.reps,note:s.note,items:[],ref:true});continue}
@@ -688,6 +714,7 @@ function preTidy(raw,rep){
     if(/^(last (updated|checked) by|corregir$|desconocido$|letra de\b|.*\(transposable\)|.*\bchords\s*\/\s*audio\b)/i.test(s)){rep.dropped++;continue}
     if(/\|/.test(l)){let l2=l.replace(/(^|\s)x(?=\s|$)/g,'$1 ');const t2=l2.trim();if(/[^|\s]/.test(t2.slice(t2.lastIndexOf('|')+1))||/[^|\s]/.test(t2.slice(0,t2.indexOf('|'))))l2=l2.replace(/\|/g,' ');if(chordLine(l2))l=l2.replace(/\s+$/,'')}
     if(/^.{0,60}\blyrics\s*:\s*$/i.test(s)){rep.dropped++;continue}
+    if(/^[xX]$/.test(s)){rep.dropped++;continue}
     if(/\s+corregir$/i.test(s))l=l.replace(/\s+corregir$/i,'');
     if(/^\(?\s*(para ir al?|para volver al?|ir al?|volver al?|vuelve al?|regresa al?|se repite|repetir|repite|to go (back )?to|go to|back to|repeat)\b[^()]*\)?\.?$/i.test(s)&&!chordLine(l)){out.push('// '+s.replace(/^\(|\)$/g,''));continue}
     // key "Tono: Eb (con forma de D) Capo: 1"
@@ -769,7 +796,7 @@ function postTidy(body,rep){
   {const secs=[];let cur={h:null,its:[]};for(const x of it){if(x.k==='h'){secs.push(cur);cur={h:x,its:[]}}else cur.its.push(x)}secs.push(cur);
     for(const S of secs){const paras=[];let pp=[];for(const x of S.its){if(x.k==='b'){if(pp.length)paras.push(pp);pp=[]}else pp.push(x)}if(pp.length)paras.push(pp);
       if(paras.length<2)continue;
-      const sig=p=>p.map(x=>(x.cl?x.cl.tk.map(k=>k.t).join(' ')+'|'+x.cl.note:'')+'\n'+(x.t||x.s||'').trim()).join('\n');
+      const sig=p=>p.map(x=>(x.cl?x.cl.tk.map(k=>k.t).join(' ')+'|'+x.cl.note:'')+'\n'+nrm(x.t||x.s||'')).join('\n');
       const out=[];let i=0,changed=false;
       while(i<paras.length){let done=false;
         for(let k=1;k<=3&&!done;k++){if(i+2*k>paras.length)break;const blk=paras.slice(i,i+k).map(sig).join('\n\n');let r=1;
@@ -782,7 +809,7 @@ function postTidy(body,rep){
         if(!done){out.push(paras[i]);i++}}
       if(changed){rep.stanzas=(rep.stanzas||0)+1;S.its=[];out.forEach((p,j)=>{if(j)S.its.push({k:'b'});S.its.push(...p)})}}
     // repeated lines inside one stanza
-    const rowSig=x=>(x.cl?x.cl.tk.map(k=>k.t).join(' ')+'|'+x.cl.note:'')+'\n'+(x.t||x.s||'').trim();
+    const rowSig=x=>(x.cl?x.cl.tk.map(k=>k.t).join(' ')+'|'+x.cl.note:'')+'\n'+nrm(x.t||x.s||'');
     for(const S of secs){const o=[];let i=0;const its=S.its;
       const isL=x=>x&&(x.k==='p'||x.k==='t')&&!/\/\//.test(x.t);
       while(i<its.length){let done=false;
@@ -804,5 +831,6 @@ function tidy(raw,opt){const rep={dropped:0};const pre=preTidy(raw,rep);const r=
   const body=opt&&opt.light?r.body:postTidy(r.body,rep);rep.dropped+=r.report.dropped;rep.latin=r.report.latin;rep.sections=r.report.sections;rep.chords=r.report.chords;
   return {meta,body,report:rep}}
 
-G.Atril={tidy,stdLabel,inlineLabel,annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,keyShift,transposeBody,guessLang,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
+function junkLine(t){t=String(t||'');return JUNK_SOFT.test(t)||JUNK_STRONG.test(t)}
+G.Atril={tidy,junkLine,stdLabel,inlineLabel,annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,keyShift,transposeBody,guessLang,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
 })(typeof window!=='undefined'?window:globalThis);
