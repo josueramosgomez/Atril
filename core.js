@@ -5,7 +5,7 @@ const SH = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const FL = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const L2I = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 const LAT = {Do:'C',Re:'D',Mi:'E',Fa:'F',Sol:'G',La:'A',Si:'B'};
-const SUF = '((?:maj|min|mi|m|M|dim|aug|sus|add|no|omit|alt|º|°|ø|Δ|\\+|-|\\d|b|#|♯|♭|\\(|\\))*)';
+const SUF = '((?:maj|Maj|MAJ|MA|ma|min|mi|m|M|dim|aug|sus|add|no|omit|alt|º|°|ø|Ø|Δ|\\+|-|\\d|b|#|♯|♭|\\(|\\)|,|\\/(?=\\d))*)';
 const CH_RE = new RegExp('^([A-G](?:#|b|♯|♭)?)' + SUF + '(?:\\/([A-G](?:#|b|♯|♭)?))?$');
 const LT_RE = new RegExp('^(Do|Re|Mi|Fa|Sol|La|Si)(#|b|♯|♭)?' + SUF + '(?:\\/(Do|Re|Mi|Fa|Sol|La|Si)(#|b|♯|♭)?)?$');
 const SYM_RE = /^(\|+|\/+|-+|%|\*+|x\d+|\d+x|\(x?\d+x?\)|N\.?C\.?|:?\|\|?:?|\.+|~+|>+)$/i;
@@ -16,12 +16,14 @@ function idx(n){let i=L2I[n[0]];const a=acc(n.slice(1));if(a==='#')i++;else if(a
 function parseChord(tok){
   let pre='',post='',t=tok;
   const m0=t.match(/^(\(+)/);if(m0){pre=m0[1];t=t.slice(pre.length)}
-  const m1=t.match(/([)\]]+|,|\.+)$/);if(m1&&t.length>m1[1].length){post=m1[1];t=t.slice(0,-post.length)}
+  const m1=t.match(/(\]+|,|\.+)$/);if(m1&&t.length>m1[1].length){post=m1[1];t=t.slice(0,-post.length)}
+  const cnt=(x,ch)=>x.split(ch).length-1;
+  while(t.endsWith(')')&&cnt(t,')')>cnt(t,'(')){post=')'+post;t=t.slice(0,-1)}
   let m=t.match(CH_RE),lat=false;
   if(!m){const l=t.match(LT_RE);if(!l)return null;lat=true;
     m=[t,LAT[l[1]]+acc(l[2]),l[3],l[4]?LAT[l[4]]+acc(l[5]):undefined];}
   let suf=m[2]||'';
-  if(suf.split('(').length!==suf.split(')').length){ if(suf.endsWith(')')&&!suf.includes('(')){suf=suf.slice(0,-1);post=')'+post}else return null }
+  if(cnt(suf,'(')!==cnt(suf,')'))return null;
   if(lat&&/^mi/.test(suf))suf='m'+suf.slice(2);
   return {pre,root:m[1][0]+acc(m[1].slice(1)),suf,bass:m[3]?m[3][0]+acc(m[3].slice(1)):'',post,lat};
 }
@@ -45,10 +47,12 @@ function trKey(k,n){const ki=keyInfo(k);return ki?keyName(ki.i+n,ki.minor):''}
 
 /* ---------- line classification ---------- */
 function toks(line){const out=[];line.replace(/\S+/g,(m,i)=>{out.push({t:m,col:i});return m});return out}
-function chordLine(line){
+function chordLine(line){const r=chordLine0(line);if(r&&r.tk.some(k=>k.c)){const rp=/^\(?(x\s?\d+|\d+\s?x)\)?$/i;const tail=[];while(r.tk.length&&rp.test(r.tk[r.tk.length-1].t))tail.unshift(r.tk.pop().t);if(tail.length)r.note=(tail.join(' ')+(r.note?' '+r.note:''))}return r}
+function chordLine0(line){
   // pull out parenthetical notes that hold words
   let note='';
-  let l=line.replace(/\([^()]*\)/g,(m)=>{
+  let l=line.replace(/\([^()]*\)/g,(m,off)=>{
+    if(off>0&&/\S/.test(line[off-1]))return m;
     const inner=m.slice(1,-1).trim();
     if(!inner)return m;
     const ws=inner.split(/\s+/);
