@@ -70,6 +70,10 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 main{display:flex;flex-direction:column;min-height:0;height:100%}
 .tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--side)}
 .tool .sp{flex:1}
+.svd{font-size:13px;white-space:nowrap;padding:4px 10px;border-radius:999px;background:var(--bg);color:var(--mut)}
+.svd.g{color:#2b8a3e}
+.svd.w{color:var(--mut)}
+.svd.r{color:#c92a2a;background:#fff0f0}
 .tool h1{font-size:19px;margin:0 6px 0 0;letter-spacing:-.01em;max-width:32ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xp{display:inline-flex;align-items:center;gap:4px}
 .xp select{font-weight:700;min-width:84px}
@@ -342,8 +346,8 @@ async function driveSync(){
         const j=await r.json();dFile=j.id||'';try{localStorage.setItem(LS+'.dfile',dFile)}catch(e){}}
     }
     saveLocal();if(changed){renderList();if(!editingNow())renderMain()}
-    setSync(true,'Guardado en Drive');
-  }catch(e){setSync(false,e.auth?'Toca para conectar Drive':'Sin conexión: guardado aquí')}
+    setSync(true,'Guardado en Drive');markSave('ok','Drive');
+  }catch(e){setSync(false,e.auth?'Toca para conectar Drive':'Sin conexión: guardado aquí');markSave(e.auth?'auth':'err')}
   finally{dBusy=false;if(dAgain){dAgain=false;driveSoon()}}
 }
 function driveSoon(ms){if(!DRIVE||!gTok)return;clearTimeout(dTimer);dTimer=setTimeout(driveSync,ms==null?2000:ms)}
@@ -351,15 +355,28 @@ async function driveConnect(){try{await driveAuth(true);await driveSync();toast(
 function driveDisconnect(){try{if(gTok)google.accounts.oauth2.revoke(gTok,()=>{})}catch(e){}gTok=null;try{localStorage.removeItem(LS+'.drive')}catch(e){}setSync(false,'Toca para conectar Drive')}
 function persist(kind,obj){
   obj.updated=Date.now();saveLocal();driveSoon();
+  markSave((col||(DRIVE&&gTok))?'saving':'ok',(col||(DRIVE&&gTok))?'':'este dispositivo');
   if(!col)return;
   clearTimeout(timers[obj.id||'prefs']);
   timers[obj.id||'prefs']=setTimeout(()=>{
     const id=kind==='prefs'?'prefs':obj.id;
     const data=JSON.parse(JSON.stringify(Object.assign({kind},obj)));
-    col.doc(id).set(data).then(()=>{synced.add(id);saveLocal();setSync(true)}).catch(()=>setSync(false,'No se pudo guardar online'));
+    col.doc(id).set(data).then(()=>{synced.add(id);saveLocal();setSync(true);markSave('ok','tu cuenta online')}).catch(()=>{setSync(false,'No se pudo guardar online');markSave('err')});
   },700);
 }
 function remove(kind,id){S.deleted[id]=Date.now();driveSoon();if(kind==='song')delete S.songs[id];else delete S.sets[id];synced.delete(id);saveLocal();if(col)col.doc(id).delete().catch(()=>{})}
+let svS={st:'',t:0,where:''};
+function markSave(st,where){svS={st,t:Date.now(),where:where||svS.where};paintSave()}
+function ago(t){const d=Math.round((Date.now()-t)/1000);if(d<10)return 'ahora mismo';if(d<60)return `hace ${d} s`;if(d<3600)return `hace ${Math.round(d/60)} min`;const x=new Date(t);return 'a las '+x.toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}
+function paintSave(){const el=document.getElementById('svd');if(!el)return;let txt,cls;
+  if(svS.st==='saving'){txt='Guardando…';cls='w'}
+  else if(svS.st==='ok'){txt=`✓ Guardado en ${svS.where||'este dispositivo'} · ${ago(svS.t)}`;cls='g'}
+  else if(svS.st==='err'){txt='⚠ Sin conexión: guardado solo en este dispositivo';cls='r'}
+  else if(svS.st==='auth'){txt='⚠ Conecta Drive para guardar online';cls='r'}
+  else{txt=col?'✓ Todo guardado en tu cuenta':(DRIVE&&gTok)?'✓ Todo guardado en Drive':DRIVE?'⚠ Conecta Drive para guardar online':'✓ Todo guardado en este dispositivo';cls=txt[0]==='✓'?'g':'r'}
+  el.textContent=txt;el.className='svd '+cls;el.title='Los cambios se guardan solos mientras escribes';
+  if(DRIVE&&!gTok){el.style.cursor='pointer';el.onclick=()=>driveConnect()}else{el.style.cursor='';el.onclick=null}}
+setInterval(paintSave,15000);
 function setSync(ok,msg){const el=$('#sync');el.classList.toggle('ok',!!ok);el.lastElementChild.textContent=msg||(ok?'Guardado online':'Solo en este dispositivo')}
 setSync(false,'Solo en este dispositivo');
 (async()=>{
@@ -574,7 +591,7 @@ function renderMain(){
   const s=getSong(cur.id),n=s.transpose||0,k=songKey(s),ki=A.keyInfo(k),p=P();
   const keys=ki?(ki.minor?A.KEY_MIN:A.KEY_MAJ):[];
   const narrow=window.innerWidth<=1100;
-  M.innerHTML=`<div class="tool">${drawer}<h1>${esc(s.title||'Sin título')}</h1>
+  M.innerHTML=`<div class="tool">${drawer}<h1>${esc(s.title||'Sin título')}</h1>${cur.id==='example'?'':'<span class="svd" id="svd"></span>'}
    <span class="xp"><button class="ico" id="dn" aria-label="Bajar medio tono">−</button>
    <select id="tk" aria-label="Tono">${ki?keys.map((x,i)=>{const nn=semis(k,x);return `<option value="${nn}"${nn===n?' selected':''}>${x}${x===k?' (orig.)':''}</option>`}).join(''):'<option>—</option>'}</select>
    <button class="ico" id="up" aria-label="Subir medio tono">+</button></span>
@@ -586,7 +603,7 @@ function renderMain(){
    ${cur.id==='example'?'':`<button id="edB" class="${edit?'pri':''}">✎ Editar</button>`}
    <button id="pdfB">PDF</button><button class="pri" id="stB2">▶ Atril</button></div>
    <div class="content${edit?' ed':''}${edit&&narrow&&narrowShow==='pv'?' both':''}">${edit?editorHTML(s):''}<div class="pv${pvMode==='screen'&&p.fit?' fit':''}" id="pv"></div></div>`;
-  bindDrawer();
+  bindDrawer();paintSave();
   $('#styS').onchange=e=>applyStyle(e.target.value);
   $('#dn').onclick=()=>setXp(s,n-1);$('#up').onclick=()=>setXp(s,n+1);$('#tk').onchange=e=>setXp(s,+e.target.value);
   $('#acc').onclick=e=>{const b=e.target.closest('button');if(b){P().acc=b.dataset.v;persist('prefs',P());renderMain()}};
@@ -655,7 +672,7 @@ function renderSet(){
     return `<div class="srow" data-i="${i}"><span class="n">${i+1}</span><button class="t" data-a="openS">${esc(s.title)} <small>${esc(s.artist||'')}</small></button>
     <select data-a="key" aria-label="Tono">${keys.map(x=>`<option${x===cur2?' selected':''}>${x}</option>`).join('')}</select>
     <span class="bt"><button class="ico" data-a="up" aria-label="Subir">↑</button><button class="ico" data-a="dn" aria-label="Bajar">↓</button><button class="ico" data-a="rm" aria-label="Quitar">✕</button></span></div>`}).join('');
-  M.innerHTML=`<div class="tool"><button class="ico drawer" id="drw" aria-label="Biblioteca">☰</button><h1>${esc(st.name||'Setlist')}</h1><span class="sp"></span>
+  M.innerHTML=`<div class="tool"><button class="ico drawer" id="drw" aria-label="Biblioteca">☰</button><h1>${esc(st.name||'Setlist')}</h1><span class="svd" id="svd"></span><span class="sp"></span>
    <button id="sPdf">PDF del set</button><button class="pri" id="sPlay"${st.items.length?'':' disabled'}>▶ Atril</button></div>
    <div class="setv"><input class="nm" id="sN" value="${esc(st.name)}" aria-label="Nombre del setlist">
    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="date" id="sD" value="${esc(st.date||'')}"><label class="chk"><label><input type="checkbox" id="sCov"${P().cover?' checked':''}> Portada con el orden en el PDF</label></label></div>
@@ -663,7 +680,7 @@ function renderSet(){
    <div class="cols2"><div class="card"><h3>Pegar lista</h3><textarea id="sPaste" rows="4" placeholder="Tu gozo – E, Eres fiel – D&#10;o una por línea: Cuán grande es Él G"></textarea><button class="pri" id="sAdd">Añadir al set</button><div id="sMiss"></div></div>
    <div class="card"><h3>Añadir desde la biblioteca</h3><div class="addbox"><input id="sSrch" list="dl" placeholder="Título…"><button id="sAdd1">Añadir</button></div><datalist id="dl">${songs().map(s=>`<option value="${esc(s.title)}">`).join('')}</datalist>
    <button id="sDel" style="color:#c92a2a;justify-self:start">Eliminar setlist</button></div></div></div>`;
-  bindDrawer();
+  bindDrawer();paintSave();
   $('#sN').oninput=e=>{st.name=e.target.value;persist('set',st);$('.tool h1').textContent=st.name;renderList()};
   $('#sD').onchange=e=>{st.date=e.target.value;persist('set',st);renderList()};
   $('#sCov').onchange=e=>{P().cover=e.target.checked;persist('prefs',P())};
