@@ -39,6 +39,18 @@ function trChord(c,n,mode,flat){
   const r=nameNote(idx(c.root)+n,f),b=c.bass?nameNote(idx(c.bass)+n,f):'';
   return r+c.suf+(b?'/'+b:'');
 }
+// Auto spelling by scale degree: b2 b3 b6 b7 as flats (Eb, Bb in G), #4 as sharp, the rest as the key spells it
+function spellKey(c,n,key){const ki=keyInfo(key);if(!ki)return trChord(c,n,'auto',false);
+  const tf=useFlats(key),dim=/dim|°|º|o7/.test(c.suf);
+  const nm=i=>{const off=((i-ki.i)%12+12)%12;if(dim&&[1,3,6,8].includes(off))return nameNote(i,false);if([1,3,8,10].includes(off))return nameNote(i,true);if(off===6)return nameNote(i,tf&&ki.minor);return nameNote(i,tf)};
+  return nm(idx(c.root)+n)+c.suf+(c.bass?'/'+nm(idx(c.bass)+n):'')}
+// hide beat slashes: a bar that starts with slashes keeps the chord that was sounding
+function beatsOff(bars){let prev=null;return bars.map(b=>{const out=[];b.forEach(k=>{if(k.t==='/'){if(!out.length&&prev)out.push(prev);return}out.push(k);if(k.c||k.t==='N.C.')prev=k});if(!out.length&&prev)out.push(prev);return out})}
+// chords-only view of a section: chord rows only, identical consecutive rows merged into xN
+function chordRows(items){const out=[];const sig=it=>(it.cl.bars?'B':'')+it.cl.tk.map(k=>k.t).join(' ')+'#'+normRep(it.cl.note).rest;
+  for(const it0 of items){if(it0.k==='gap'||it0.k==='tx')continue;const it=it0.k==='pair'?{k:'ch',cl:it0.cl}:it0;
+    const p=out[out.length-1];if(it.k==='ch'&&p&&p.k==='ch'&&sig(p)===sig(it)){const a=normRep(p.cl.note),b=normRep(it.cl.note);out[out.length-1]={k:'ch',cl:Object.assign({},p.cl,{note:repNote((a.n||1)+(b.n||1),a.rest)})};continue}
+    out.push(it)}return out}
 function keyInfo(k){const m=String(k||'').trim().match(/^([A-G](?:#|b)?)(m)?$/);if(!m)return null;return {i:idx(m[1]),minor:!!m[2]}}
 const KEY_MAJ=['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
 const KEY_MIN=['Cm','C#m','Dm','Ebm','Em','Fm','F#m','Gm','G#m','Am','Bbm','Bm'];
@@ -250,6 +262,15 @@ function parseSong(body){
       else cur.items.push({k:'ch',cl});continue}
     splitPhrases({k:'tx',t:l.replace(/\s+$/,'')}).forEach(x=>{x.t=x.t.trim();cur.items.push(x)});
   }
+  // trailing repeat marks in lyrics ("(repeat)", "x2", "bis") become a repeat badge
+  const RPT=/\s*(\(\s*(?:x\s?\d+|\d+\s?x|bis|repeat|rep\.?|repetir|repite)\s*\)|(?:^|\s)(?:x\s?\d+|\d+x|bis))\s*$/i;
+  for(const s of secs){const its=[];for(const it of s.items){
+      if((it.k==='tx'||it.k==='pair')&&RPT.test(it.t||'')){const m=(it.t||'').match(RPT);const t=it.t.slice(0,m.index).replace(/\s+$/,'');const nr=normRep(m[1]);const tag=repNote(nr.n||2,'');
+        if(!t.trim()){const p=[...its].reverse().find(x=>x.k==='pair'||x.k==='tx'||x.k==='ch');
+          if(p&&p.cl){const a=normRep(p.cl.note);p.cl=Object.assign({},p.cl,{note:repNote(a.n?a.n:(nr.n||2),a.rest)})}else if(p)p.note=tag;continue}
+        if(it.k==='pair'){const a=normRep(it.cl.note);its.push(Object.assign({},it,{t,cl:Object.assign({},it.cl,{note:repNote(a.n||nr.n||2,a.rest)})}));continue}
+        its.push(Object.assign({},it,{t,note:tag}));continue}
+      its.push(it)}s.items=its}
   const sigOf=it=>(it.cl.bars?'B':'')+it.cl.tk.map(k=>k.t).join(' ')+'#'+normRep(it.cl.note).rest;
   for(const s of secs){const its=[];for(const it of s.items){const p=its[its.length-1];
       if(it.k==='ch'&&p&&p.k==='ch'&&sigOf(p)===sigOf(it)){const a=normRep(p.cl.note),b=normRep(it.cl.note);p.cl=Object.assign({},p.cl,{note:repNote((a.n||1)+(b.n||1),a.rest)});continue}
@@ -478,13 +499,17 @@ function layoutPages(model,opts){
     if(b.name){const ops=[{k:'hd',x:0,dy:lh.hd*0.82,t:label,s:sz,ref:!!b.ref,cw:colW}];
       if(nts.length){const lw=opts.measure(label+'  ',true,sz)+sz*0.6;ops.push({k:'nt',x:lw,dy:lh.hd*0.82,t:nts.join(' · '),s:sz*0.85})}
       rows.push({h:lh.hd+(b.items.length?sz*0.3:0),ops})}
-    for(let it of b.items){
-      if(it.k==='gap'){if(!opts.chordsOnly)rows.push({h:lh.gap,ops:[]});continue}
-      if(opts.chordsOnly){if(it.k==='tx')continue;if(it.k==='pair')it={k:'ch',cl:it.cl}}
+    const co=opts.chordsOnly&&b.items.some(i=>i.cl);
+    for(let it of (co?chordRows(b.items):b.items)){
+      if(it.k==='gap'){if(!co)rows.push({h:lh.gap,ops:[]});continue}
+      if(co){if(it.k==='tx')continue;if(it.k==='pair')it={k:'ch',cl:it.cl}}
+      if(it.cl&&!opts.beats){if(it.cl.bars)it=Object.assign({},it,{cl:Object.assign({},it.cl,{bars:beatsOff(it.cl.bars)})});else if(it.k==='ch'&&it.cl.tk.some(k=>k.t==='/'))it=Object.assign({},it,{cl:Object.assign({},it.cl,{tk:it.cl.tk.filter(k=>k.t!=='/')})})}
       if(it.k==='nt'){if(opts.showAnn===false)continue;for(const ln of wrapText(it.t,colW,false,sz*0.88))rows.push({h:sz*1.22,ops:[{k:'an',x:0,dy:sz*0.9,t:ln,s:sz*0.88}]});continue}
       if(it.k==='mel'){if(opts.showMel===false)continue;const t=opts.mel?opts.mel(it.t):it.t;for(const ln of wrapText(t,colW,false,sz))rows.push({h:sz*1.32,ops:[{k:'mel',x:0,dy:sz,t:ln,s:sz}]});continue}
       if(it.k==='tx'||(b.lyricsOnly&&it.k==='pair')){const t=it.k==='tx'?it.t:it.t.trim();
-        for(const ln of wrapText(t,colW,false,sz))rows.push({h:lh.tx,ops:[{k:'ly',x:0,dy:sz,t:ln,s:sz}]});if(it.t2)addT2(it.t2);continue}
+        for(const ln of wrapText(t,colW,false,sz))rows.push({h:lh.tx,ops:[{k:'ly',x:0,dy:sz,t:ln,s:sz}]});
+        if(it.note&&rows.length){const r=rows[rows.length-1],lo=r.ops[r.ops.length-1];if(lo&&lo.k==='ly')r.ops.push({k:'nt',x:lo.x+opts.measure(lo.t,false,sz)+sz*0.6,dy:sz,t:it.note,s:sz*0.85})}
+        if(it.t2)addT2(it.t2);continue}
       if(b.lyricsOnly&&it.k==='ch')continue;
       if(it.k==='ch'&&it.cl.bars){let x=0,ops=[];const g=opts.measure(' ',false,sz),cellMin=opts.measure('Am7/G',true,sz)+g*4;
         for(const b of it.cl.bars){const parts=b.map(k=>{const t=k.c?opts.fmt(k.c):k.t;return {k,t,w:opts.measure(t,!!k.c&&opts.bold,sz)}});
@@ -554,5 +579,5 @@ function matchSong(title,songs){
   return bs>=1.6?best:null;
 }
 
-G.Atril={annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
+G.Atril={annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
 })(typeof window!=='undefined'?window:globalThis);
