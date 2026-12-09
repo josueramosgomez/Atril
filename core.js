@@ -391,6 +391,22 @@ function adoptChords(primary,guide){
   while(out.length&&!out[out.length-1].trim())out.pop();
   return {body:out.join('\n'),issues};
 }
+// semitones to add to `guide` so its chords match `primary` best (multiset overlap of root+quality)
+function keyShift(primary,guide){
+  const bag=(b,n)=>{const m={};allChords(parseSong(b)).forEach(c=>{const k=((idx(c.root)+n)%12+12)%12+(isMinor(c)?'m':'');m[k]=(m[k]||0)+1});return m};
+  const P=bag(primary,0);let best=0,bs=-1;
+  for(let n=0;n<12;n++){const G=bag(guide,n);let sc=0;for(const k in G)sc+=Math.min(G[k],P[k]||0);if(sc>bs||(sc===bs&&Math.abs(((n+5)%12)-5)<Math.abs(((best+5)%12)-5))){bs=sc;best=n}}
+  return ((best+5)%12+12)%12-5}
+// rewrite a body with its chords moved n semitones, keeping each chord at its column
+function transposeBody(body,n,flat){if(!n)return body;
+  return String(body).split('\n').map(l=>{if(headerOf(l.trim())||annLine(l.trim())!==null)return l;if(melLine(l)!==null)return l.replace(/^(\s*(?:♪|♫|mel(?:od[ií]a)?\s*:|melody\s*:)?\s*)(.*)$/i,(m,a,b)=>a+trMel(b,n,flat));
+    const cl=chordLine(l);if(!cl)return l;
+    const tr=k=>k.c?k.c.pre+trChord(k.c,n,flat?'b':'#',flat)+k.c.post:k.t;
+    if(cl.bars){const lead=(l.match(/^\s*/)||[''])[0];return lead+'| '+cl.bars.map(b=>b.map(tr).join(' ')).join(' | ')+' |'+(cl.note?'   '+cl.note:'')}
+    let o='';for(const k of cl.tk){const pos=Math.max(k.col,o.length?o.length+1:0);o=o.padEnd(pos)+tr(k)}if(cl.note)o+='   '+cl.note;return o}).join('\n')}
+function guessLang(body){const w=String(body).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').match(/[a-zñ']+/g)||[];
+  const es=new Set('que el la de tu mi yo es en por senor dios los las con mas eres se te me un una del al cuando como pues mi'.split(' ')),en=new Set('the you and my i is your lord god are will of to in me be for we all who'.split(' '));
+  let a=0,b=0;w.forEach(x=>{if(es.has(x))a++;if(en.has(x))b++});return b>a*1.2?'EN':a>b*1.2?'ES':''}
 function allChords(song){const a=[];song.secs.forEach(s=>s.items.forEach(it=>it.cl&&it.cl.tk.forEach(k=>k.c&&a.push(k.c))));return a}
 function detectKey(song){
   const cs=allChords(song);if(!cs.length)return '';
@@ -579,5 +595,5 @@ function matchSong(title,songs){
   return bs>=1.6?best:null;
 }
 
-G.Atril={annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
+G.Atril={annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,keyShift,transposeBody,guessLang,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
 })(typeof window!=='undefined'?window:globalThis);

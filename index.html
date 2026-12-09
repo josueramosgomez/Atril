@@ -746,7 +746,7 @@ function editorHTML(s){if(edFor!==s.id||!langs(s).includes(edL)){edFor=s.id;edL=
   <label class="f">BPM<input id="eB" inputmode="numeric" value="${esc(s.bpm||'')}"></label><label class="f">Compás<input id="eC" value="${esc(s.time||'')}" placeholder="4/4"></label></div>
   <div class="row"><label class="f">Quién canta<input id="eS" value="${esc(s.singer||'')}"></label></div>
   <label class="f">Notas para la banda<textarea id="eN" rows="2">${esc(s.notes||'')}</textarea></label>
-  <div class="lgt"><span class="hint" style="margin:0">Idiomas:</span>${L.map(l=>`<button data-l="${esc(l)}" class="${l===edL?'on':''}">${esc(l)}</button>`).join('')}<button id="eLAdd">＋ Otro idioma</button></div>
+  <div class="lgt"><span class="hint" style="margin:0">Idiomas:</span>${L.map(l=>`<button data-l="${esc(l)}" class="${l===edL?'on':''}">${esc(l)}</button>`).join('')}<button id="eLAdd">＋ Otro idioma</button><button id="eMrg" title="Junta esta canción con su versión en otro idioma que ya tienes en la biblioteca">🔀 Fusionar con otra canción</button></div>
   <label class="f">Letra y acordes · ${esc(edL)}<textarea id="eBody" class="body" spellcheck="false">${esc(rawOf(s,edL))}</textarea></label>
   ${isAlt?`<div class="hint" style="margin:0">Los acordes salen siempre de la versión ${esc(L[0])}: aquí solo cuenta dónde los colocas. Si pegaste solo la letra, se colocan de forma aproximada.</div><div id="eIss"></div>`:''}
   <div class="lgt"><label class="hint" style="margin:0">Código de este idioma <input id="eL" value="${esc(edL)}" maxlength="5"></label>${isAlt?'<button id="eLDel" style="color:#c92a2a">Quitar este idioma</button>':''}</div>
@@ -759,7 +759,7 @@ function bindEditor(s){
   ['#eT','#eA','#eK','#eB','#eC','#eS','#eN','#eBody'].forEach(id=>$(id).addEventListener('input',upd));
   const ins=(pre)=>{const ta=$('#eBody'),v=ta.value,p0=ta.selectionStart;const le=v.indexOf('\n',p0);const at=le<0?v.length:le;const txt='\n'+pre;ta.value=v.slice(0,at)+txt+v.slice(at);ta.focus();ta.selectionStart=ta.selectionEnd=at+txt.length;upd()};
   $('.editor .lgt').onclick=e=>{const b=e.target.closest('[data-l]');if(b){edL=b.dataset.l;renderMain()}};
-  $('#eLAdd').onclick=()=>addLangDlg(s);
+  $('#eLAdd').onclick=()=>addLangDlg(s);$('#eMrg').onclick=()=>mergeDlg(s);
   const iss=()=>{const box=$('#eIss');if(!box)return;const a=s.alts.find(a=>a.lang===edL);if(!a){box.innerHTML='';return}const r=adopt(s,a);
     const cnt=r.issues.filter(i=>i.kind==='count'),apx=r.issues.filter(i=>i.kind==='approx');
     box.innerHTML=(cnt.length?`<div class="iss"><b>⚠ Revisa ${cnt.length} línea(s):</b> tienen distinto número de acordes que en ${esc(langs(s)[0])}, así que se dejan los acordes que pegaste.<ul>${cnt.map(i=>`<li>${esc((i.sec||'')+' · '+i.text)}</li>`).join('')}</ul></div>`:'')+
@@ -796,6 +796,34 @@ function addLangDlg(s){const L=langs(s),sug=['EN','ES','PT','FR','IT','DE'].find
     const m=A.parseSong(s.body);A.pairSong(m,A.parseSong(ad.body));let ln=0,sc=0;m.secs.forEach(x=>{if(x.alt)sc++;x.items.forEach(i=>{if(i.t2)ln++})});
     if(nI||nA)setTimeout(()=>toast(nI?`${nI} línea(s) de ${l} tienen distinto número de acordes: revísalas en el editor.`:`Acordes de ${l} colocados de forma aproximada: puedes ajustarlos en el editor.`,6500),6800);
     toast(ln&&!sc?`Añadido ${l}. Vista bilingüe activada: la traducción va debajo de cada línea.`:ln||sc?`Añadido ${l}. Vista bilingüe activada${sc?`; en ${sc} sección(es) la traducción va al final de la sección porque las líneas no coinciden`:''}.`:`Añadido ${l}, pero las secciones no se parecen: elige ${l} solo en el selector de idioma, o guárdala como canción aparte.`,6500)};
+}
+
+/* ---------- merge two songs into one with two languages ---------- */
+function mergeDlg(s){const others=songs().filter(x=>x.id!==s.id);if(!others.length){toast('No tienes otra canción con la que fusionar');return}
+  const g=x=>x.lang||A.guessLang(x.body)||'';
+  dlg(`<h2>Fusionar canciones</h2><p class="note">Junta dos versiones de la misma canción (por ejemplo inglés y español) en una sola con dos idiomas. Elige cuál conserva los acordes: la otra letra se coloca sobre esos acordes respetando dónde caían en su versión. Si están en tonos distintos, la paso primero al tono de la principal.</p>
+  <label class="f">Fusionar “${esc(songName(s))}” con<select id="mO">${others.map(x=>`<option value="${esc(x.id)}">${esc(songName(x))}</option>`).join('')}</select></label>
+  <div class="f"><span>Conserva los acordes</span><label class="chk"><label><input type="radio" name="mK" value="a" checked> <span id="mNa"></span></label><label><input type="radio" name="mK" value="b"> <span id="mNb"></span></label></label></div>
+  <div class="row"><label class="f">Idioma de <span id="mTa" style="display:inline"></span><input id="mLa" maxlength="5" style="text-transform:uppercase"></label><label class="f">Idioma de <span id="mTb" style="display:inline"></span><input id="mLb" maxlength="5" style="text-transform:uppercase"></label></div>
+  <label class="chk"><label><input type="checkbox" id="mDel" checked> Quitar de la biblioteca la canción que se fusiona (los setlists pasan a usar la fusionada)</label></label>
+  <div class="acts"><button id="mC">Cancelar</button><button class="pri" id="mGo">Fusionar</button></div>`);
+  const upd=()=>{const o=S.songs[$('#mO').value];$('#mNa').textContent=songName(s);$('#mNb').textContent=songName(o);$('#mTa').textContent=s.title;$('#mTb').textContent=o.title;
+    const la=g(s)||'ES';let lb=g(o)||(la==='ES'?'EN':'ES');if(lb===la)lb=la==='ES'?'EN':'ES';$('#mLa').value=la;$('#mLb').value=lb};
+  upd();$('#mO').onchange=upd;$('#mC').onclick=closeDlg;
+  $('#mGo').onclick=()=>{const o=S.songs[$('#mO').value],la=$('#mLa').value.trim().toUpperCase(),lb=$('#mLb').value.trim().toUpperCase();
+    if(!la||!lb||la===lb){toast('Pon dos idiomas distintos, por ejemplo ES y EN');return}
+    const aKeeps=document.querySelector('input[name=mK]:checked').value==='a';
+    const keep=aKeeps?s:o,gone=aKeeps?o:s,lk=aKeeps?la:lb,lg=aKeeps?lb:la;
+    const ki=A.keyInfo(songKey(keep)),flat=ki?A.useFlats(songKey(keep)):false;
+    const shift=A.keyShift(keep.body,gone.body);const goneKey=songKey(gone);
+    const add=[{lang:lg,body:A.transposeBody(gone.body,shift,flat)}].concat((gone.alts||[]).map(a=>({lang:a.lang,body:A.transposeBody(a.body,shift,flat)})));
+    keep.lang=lk;keep.alts=(keep.alts||[]).filter(a=>a.lang!==lk);for(const a of add)if(!langs(keep).includes(a.lang))keep.alts.push(a);
+    keep.vl=lk+'|'+lg;if(!keep.artist&&gone.artist)keep.artist=gone.artist;persist('song',keep);
+    if($('#mDel').checked){for(const st of Object.values(S.sets)){let ch=false;st.items.forEach(it=>{if(it.songId===gone.id){if(!it.key)it.key=A.trKey(songKey(gone),gone.transpose||0);it.songId=keep.id;if(!it.lang)it.lang=lg;ch=true}});if(ch)persist('set',st)}remove('song',gone.id)}
+    const r=adopt(keep,keep.alts.find(a=>a.lang===lg)),bad=r.issues.filter(i=>i.kind==='count').length;
+    closeDlg();cur={t:'song',id:keep.id};edit=true;edFor=keep.id;edL=lg;renderList();renderMain();
+    const gk=A.trKey(songKey(keep),-shift);
+    toast(`Fusionadas en “${songName(keep)}” (${lk} + ${lg}).`+(shift?` La versión ${lg} estaba en ${gk||'otro tono'}: la he pasado a ${songKey(keep)}.`:'')+(bad?` Revisa ${bad} línea(s) marcadas con ⚠ en el editor.`:''),8000)};
 }
 
 /* ---------- import ---------- */
