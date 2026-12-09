@@ -42,7 +42,7 @@ function trChord(c,n,mode,flat){
 // Auto spelling by scale degree: b2 b3 b6 b7 as flats (Eb, Bb in G), #4 as sharp, the rest as the key spells it
 function spellKey(c,n,key){const ki=keyInfo(key);if(!ki)return trChord(c,n,'auto',false);
   const tf=useFlats(key),dim=/dim|°|º|o7/.test(c.suf);
-  const nm=i=>{const off=((i-ki.i)%12+12)%12;if(dim&&[1,3,6,8].includes(off))return nameNote(i,false);if([1,3,8,10].includes(off))return nameNote(i,true);if(off===6)return nameNote(i,tf&&ki.minor);return nameNote(i,tf)};
+  const bi=ki.minor?ki.i+3:ki.i;const nm=i=>{const off=((i-bi)%12+12)%12;if(dim&&[1,3,6,8].includes(off))return nameNote(i,false);if([1,3,8,10].includes(off))return nameNote(i,!(ki.minor&&off===8)&&true);if(off===6)return nameNote(i,false);return nameNote(i,tf)};
   return nm(idx(c.root)+n)+c.suf+(c.bass?'/'+nm(idx(c.bass)+n):'')}
 // hide beat slashes: a bar that starts with slashes keeps the chord that was sounding
 function beatsOff(bars){let prev=null;return bars.map(b=>{const out=[];b.forEach(k=>{if(k.t==='/'){if(!out.length&&prev)out.push(prev);return}out.push(k);if(k.c||k.t==='N.C.')prev=k});if(!out.length&&prev)out.push(prev);return out})}
@@ -214,6 +214,7 @@ function clean(raw){
     rep.dropped++;
   }
   meta.title=meta.title.replace(/\s+(chords|tab|tabs|acordes|letra|ukulele chords|bass tab)(\s+(by|de|por)\s+.*)?\s*$/i,'').replace(/^(acordes|letra|chords)\s+(de|of)\s+/i,'').replace(/\s*\((acordes|chords)[^)]*\)\s*$/i,'').trim();
+  if(!meta.artist){const g=splitGlued(meta.title);if(g){meta.title=g[0];meta.artist=g[1]}}
   // build canonical body
   const body=[];let blank=false;
   for(let i=first;i<=end&&i<out.length;i++){
@@ -279,7 +280,7 @@ function parseSong(body){
     if(/^[xX]$/.test(s))continue;
     splitPhrases({k:'tx',t:l.replace(/\s+$/,'')}).forEach(x=>{x.t=x.t.trim();x.ln=i;cur.items.push(x)});
   }
-  for(const s of secs){let open=-1;const lyr=s.items.filter(it=>it.k==='pair'||it.k==='tx');
+  let rgN=0;for(const s of secs){let open=-1;const lyr=s.items.filter(it=>it.k==='pair'||it.k==='tx');const rgs=[];
     s.items=s.items.map(it=>{if(it.ln==null)return it;let o=it;
       const tl=tailAt.get(it.ln);if(tl&&(o.k==='pair'||o.k==='tx')){const t=o.t.replace(/\s+$/,'');const base=o.k==='pair'?o.cl.tk.slice():[];let col=t.length+2;const last=base[base.length-1];if(last)col=Math.max(col,last.col+last.t.length+1);
         tl.ch.forEach(x=>{base.push({t:x,col,c:parseChord(x)});col+=x.length+1});
@@ -287,10 +288,11 @@ function parseSong(body){
       if(openAt.has(it.ln))open=lyr.indexOf(it);
       if(closeAt.has(it.ln)&&open>=0){const idx=lyr.indexOf(it);
         const rn=closeAt.get(it.ln);if(open===0&&idx===lyr.length-1)s.reps*=rn;
-        else{const first=(lyr[open].t||'').trim().split(/\s+/).slice(0,3).join(' ');const nt='x'+rn+(idx>open?' (desde “'+first+'…”)':'');
+        else{const cnt=idx-open+1;const nt='x'+rn+(cnt>1?' ('+(cnt===2?'las 2 líneas':'las '+cnt+' líneas')+')':'');if(cnt>1)rgs.push({a:lyr[open].ln,b:it.ln,id:++rgN});
           if(o.k==='pair')o=Object.assign({},o,{cl:Object.assign({},o.cl,{note:[nt,o.cl.note].filter(Boolean).join(' · ')})});else o=Object.assign({},o,{note:nt})}
         open=-1}
-      return o})}
+      return o});
+    for(const g of rgs){const m=s.items.filter(x=>x.ln!=null&&x.ln>=g.a&&x.ln<=g.b);m.forEach((x,j)=>{x.rg=g.id;if(j===m.length-1)x.rgEnd=true})}}
   // trailing repeat marks in lyrics ("(repeat)", "x2", "bis") become a repeat badge
   const RPT=/\s*(\(\s*(?:x\s?\d+|\d+\s?x|bis|repeat|rep\.?|repetir|repite)\s*\)|(?:^|\s)(?:x\s?\d+|\d+x|bis))\s*$/i;
   for(const s of secs){const its=[];for(const it of s.items){
@@ -393,7 +395,8 @@ function pairSong(a,b,label,braw){
     else{const c=canon(s),occ=as.slice(0,i).filter(x=>canon(x)===c).length,cs=bs.filter(x=>canon(x)===c);t=cs[occ]||cs[cs.length-1]||null;
       if(!t&&as.length===bs.length)t=bs[i]}
     if(!t)return;used.set(t,s);
-    const la=keepFirst(lyr(s),it=>it.t),lb=keepFirst(lyr(t),it=>it.t).map(it=>it.t.trim());const na=la.length,nb=lb.length;
+    const byLn=(arr,lc)=>{const g=[];for(const it of arr){const l=g[g.length-1],t=it.t.trim();if(l&&(it.ln!=null&&l.ln===it.ln||lc&&/^[a-zñáéíóú]/.test(t)&&!/[.!?;:]$/.test(l.t)))l.t+=' '+t;else g.push({ln:it.ln,t,it})}return g};
+    const la=keepFirst(byLn(lyr(s)),x=>x.t).map(x=>x.it),lb=keepFirst(byLn(lyr(t),true),x=>x.t).map(x=>x.t);const na=la.length,nb=lb.length;
     if(nb<=na)lb.forEach((x,k)=>{const it=la[Math.floor(k*na/nb)];it.t2=it.t2?it.t2+' / '+x:x});
     else la.forEach((it,j)=>{const x=lb.slice(Math.floor(j*nb/na),Math.floor((j+1)*nb/na));if(x.length)it.t2=x.join(' / ')})});
   // sections that only the second version has are kept, with their own chords, after the section they follow
@@ -769,6 +772,36 @@ function joinPairs(ps,sep){let t='',c='';
     t=base+lyr.slice(lead)}
   return {k:c?'p':'t',c,t,cl:c?chordLine(c):null}}
 const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zñ0-9]+/g,'');
+function inferSections(it,lang,rep){
+  const L=STD[lang==='EN'?'en':'es'];
+  const secs=[];let cur={h:null,its:[]};for(const x of it){if(x.k==='h'){secs.push(cur);cur={h:x,its:[]}}else cur.its.push(x)}secs.push(cur);
+  const isLyr=x=>x.k==='p'||x.k==='t';
+  const nameOf=S=>S.h?(stdLabel(S.h.h?S.h.h.name:S.h.s,lang)||S.h.s.trim()).toUpperCase():'';
+  const out=[];let did=false;
+  for(const S of secs){const nm=nameOf(S);const intro=/^INTRO\b/.test(nm);
+    if(!(S.its.some(isLyr)&&(!S.h||intro))){if(S.h)out.push(S.h);out.push(...S.its);continue}
+    const paras=[];let pp=[];for(const x of S.its){if(x.k==='b'){if(pp.length)paras.push(pp);pp=[]}else pp.push(x)}if(pp.length)paras.push(pp);
+    const lyrParas=paras.filter(p=>p.some(isLyr));if(lyrParas.length<3){if(S.h)out.push(S.h);out.push(...S.its);continue}
+    let k0=0;if(intro){if(S.h)out.push(S.h);while(k0<paras.length&&!paras[k0].some(isLyr)){out.push(...paras[k0],{k:'b'});k0++}}
+    const sg=p=>p.filter(isLyr).map(x=>nrm(x.t)).join('|'),cs=p=>p.map(x=>x.cl?x.cl.tk.map(k=>k.t).join(' '):'').join('|');
+    const cnt=new Map();paras.slice(k0).forEach(p=>{if(p.some(isLyr)){const k=sg(p);cnt.set(k,(cnt.get(k)||0)+1)}});
+    // group paragraphs into parts
+    const parts=[];for(const p of paras.slice(k0)){const lyr=p.some(isLyr);const kind=!lyr?'i':cnt.get(sg(p))>1?'c':'u';const last=parts[parts.length-1];
+      if(last&&last.kind===kind&&kind!=='i')last.ps.push(p);else parts.push({kind,ps:[p]})}
+    if(!parts.some(x=>x.kind==='c')){if(S.h&&!intro)out.push(S.h);paras.slice(k0).forEach(p=>out.push(...p,{k:'b'}));continue}
+    did=true;let vn=0,cseen=0,first=null;const firstC=parts.findIndex(x=>x.kind==='c');
+    const nVerse=parts.filter(x=>x.kind==='u').length;
+    for(let q=0;q<parts.length;q++){const P=parts[q];let name;
+      if(P.kind==='c'){cseen++;name=L.c;const key=P.ps.map(p=>sg(p)+'#'+cs(p)).join('/');
+        if(first&&first===key){out.push({k:'h',s:name},{k:'b'});continue}if(!first)first=key}
+      else if(P.kind==='i')name=q===parts.length-1?L.o:L.n;
+      else name=cseen>=2?L.b:L.v+(nVerse>1||cseen?' '+(++vn):'');
+      out.push({k:'h',s:name});P.ps.forEach(p=>out.push(...p,{k:'b'}))}
+  }
+  if(did)rep.inferred=1;
+  // tidy blanks: one before each label
+  const o=[];for(const x of out){if(x.k==='h'&&o.length&&o[o.length-1].k!=='b')o.push({k:'b'});if(x.k==='b'&&(!o.length||o[o.length-1].k==='b'||o[o.length-1].k==='h'))continue;o.push(x)}
+  return o}
 function postTidy(body,rep){
   let lines=body.split('\n');const lang=guessLang(body)||'ES';
   // labels to one standard set
@@ -780,6 +813,8 @@ function postTidy(body,rep){
         const wide=Math.max(at.length,(a.c||'').replace(/\s+$/,'').length);
         if(wide>=60&&!/[.!?,;:)]$/.test(at)&&(/^[a-zñáéíóú]/.test(bt)||wide>=72)){o[o.length-1]=joinPairs([a,b],' ');rep.wraps=(rep.wraps||0)+1;continue}}
       o.push(b)}it=o}
+  // songs pasted without labels: find the chorus (stanzas sung again), verses, bridge and instrumental parts
+  it=inferSections(it,lang,rep);
   // identical chord-only lines in a row -> one line xN
   {const o=[];for(const x of it){const p=o[o.length-1];
       if(x.k==='c'&&p&&p.k==='c'&&!x.cl.bars&&!p.cl.bars){const sg=c=>c.tk.map(k=>k.t).join(' ');if(sg(x.cl)===sg(p.cl)){const a=normRep(p.cl.note),b=normRep(x.cl.note);if(a.rest===b.rest){const n=(a.n||1)+(b.n||1);const line=respell(p.c,Object.assign({},p.cl,{note:''}));const c2=line+'   '+repNote(n,a.rest);o[o.length-1]={k:'c',c:c2,cl:chordLine(c2)};rep.rows=(rep.rows||0)+1;continue}}}
@@ -831,6 +866,8 @@ function tidy(raw,opt){const rep={dropped:0};const pre=preTidy(raw,rep);const r=
   const body=opt&&opt.light?r.body:postTidy(r.body,rep);rep.dropped+=r.report.dropped;rep.latin=r.report.latin;rep.sections=r.report.sections;rep.chords=r.report.chords;
   return {meta,body,report:rep}}
 
+// "Cordero y LeónEvan Craft" -> title + artist glued by the web page
+function splitGlued(t){const m=String(t||'').match(/^(.{3,}?[a-záéíóúñü)])([A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?:[\s&.,'-]+[A-ZÁÉÍÓÚÑ0-9][\wáéíóúñü.'-]*)*)$/);return m?[m[1].trim(),m[2].trim()]:null}
 function junkLine(t){t=String(t||'');return JUNK_SOFT.test(t)||JUNK_STRONG.test(t)}
-G.Atril={tidy,junkLine,stdLabel,inlineLabel,annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,keyShift,transposeBody,guessLang,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
+G.Atril={tidy,junkLine,splitGlued,stdLabel,inlineLabel,annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,keyShift,transposeBody,guessLang,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
 })(typeof window!=='undefined'?window:globalThis);
