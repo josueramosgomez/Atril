@@ -65,8 +65,9 @@ function normRep(note){let n=0,s=String(note||'');
   if(!n)s=s.replace(/\(?\b(bis|repeat|rep|repetir|repite|repetimos|repeat twice)\b\.?\)?/i,()=>{n=2;return ' '});
   s=s.replace(/\(\s*\)|\[\s*\]/g,' ').replace(/^[\s,;·:\-]+|[\s,;·:\-]+$/g,'').replace(/\s+/g,' ').trim();return {n,rest:s}}
 function repNote(n,rest){return [n>1?'x'+n:'',rest||''].filter(Boolean).join(' ')}
+function dashRuns(l){return l.replace(/\S+/g,t=>{if(/[^-]-[^-]/.test(t)){const ps=t.split('-');if(ps.length>1&&ps.every(p=>p&&parseChord(p)))return ps.join(' ')}return t})}
 function chordLine(line){
-  let l=line;
+  let l=dashRuns(line);{const pm=l.match(/^(\s*)\(\s*([^()]+?)\s*\)\s*$/);if(pm&&pm[2].split(/\s+/).every(w=>parseChord(w)||isSym(w)))l=pm[1]+' '+pm[2]}
   if(/\|/.test(l))l=l.replace(/\|\|:|:\|\||\|:|:\||\|\||\|/g,m=>' '+m+' ');
   l=l.replace(/\S+/g,t=>{const m=t.match(/^(.+?)(\/+)$/);if(m&&parseChord(m[1]))return m[1]+' '+m[2].split('').join(' ');if(/^\/{2,}$/.test(t))return t.split('').join(' ');return t});
   const r=chordLine0(l);if(!r||!r.tk.some(k=>k.c))return r;
@@ -114,7 +115,7 @@ function chordLine0(line){
   if(ch>=2&&ch/(ch+words)>=0.65){tk.forEach(k=>{if(!k.c&&!k.s)k.s=1});return {tk,note}}
   return null;
 }
-const SEC_RE=/^(intro(?:ducci[oó]n)?|verso|verse|estrofa|pre[\s-]?coro|precoro|pre[\s-]?chorus|prechorus|post[\s-]?coro|post[\s-]?chorus|coro|chorus|estribillo|refr[aá]n|refrain|puente|bridge|interludio|interlude|instrumental|inst|solo|final|outro|coda|tag|ending|fin|vamp|turnaround|other|rap|breakdown|riff|hook|cierre|entrada|salida|parte|part|secci[oó]n|section|interl|intr)\b\.?/i;
+const SEC_RE=/^((?:primera|segunda|tercera|cuarta|1[aª]|2[aª]|3[aª])\s+parte|intro(?:ducci[oó]n)?|verso|verse|estrofa|pre[\s-]?coro|precoro|pre[\s-]?chorus|prechorus|post[\s-]?coro|post[\s-]?chorus|coro|chorus|estribillo|refr[aá]n|refrain|puente|bridge|interludio|interlude|instrumental|inst|solo|final|outro|coda|tag|ending|fin|vamp|turnaround|other|rap|breakdown|riff|hook|cierre|entrada|salida|parte|part|secci[oó]n|section|interl|intr)\b\.?/i;
 function upperish(s){const L=s.replace(/[^A-Za-zÁÉÍÓÚÑÜáéíóúñü]/g,'');return L.length>1&&L===L.toLocaleUpperCase('es')}
 function headerOf(line){
   let s=line.trim();if(!s||s.length>48)return null;
@@ -138,7 +139,7 @@ function normH(s){return s.replace(/\s+/g,' ').replace(/\bx\s+(\d)/gi,'x$1').toL
 
 /* ---------- import cleaner: raw pasted text -> canonical ---------- */
 const JUNK_STRONG=/(lacuerda|ultimate[- ]?guitar|cifraclub|e-chords|acordes\.?\s*(com|net)|songselect|\bccli\b|©|copyright|all rights reserved|todos los derechos|facebook|twitter|whatsapp|instagram|pinterest|publicidad|cookies)/i;
-const JUNK_SOFT=/(\d[\d,.]*\s*(views|saves|visitas|vistas)|\bdifficulty\b|^speed\b|^transpose$|official version|professional ug|\[pro\]|imprimir|\bprint\b|compartir|\bshare\b|transport|autoscroll|auto ?scroll|desplazamiento|iniciar sesi|registr|\blog ?in\b|sign ?up|comentario|comment|rating|\bvotos?\b|visitas|\bviews\b|dificultad|difficulty|tutorial|\bv[ií]deo\b|afinaci|tuning|strumming|rasgueo|correcci|\benviar\b|submit|versi[oó]n\s*\d|esta versi|a[ñn]adir a|add to|favorit|playlist|descargar|download|anuncio|advert|privacidad|privacy|t[eé]rminos|\bterms\b|tab by|chords by|acordes de|letra y acordes|acordes y letra|chords for|chords and lyrics|men[uú]|buscar|search|inicio|home|top \d+|\bcapo\b|cejilla|tono original|ver m[aá]s|siguiente|anterior|p[aá]gina)/i;
+const JUNK_SOFT=/(\d[\d,.]*\s*(views|saves|visitas|vistas)|difficulty|dificultad|\[a\]\s*\d|^speed\b|^transpose$|official version|professional ug|\[pro\]|imprimir|\bprint\b|compartir|\bshare\b|transport|autoscroll|auto ?scroll|desplazamiento|iniciar sesi|registr|\blog ?in\b|sign ?up|comentario|comment|rating|\bvotos?\b|visitas|\bviews\b|dificultad|difficulty|tutorial|\bv[ií]deo\b|afinaci|tuning|strumming|rasgueo|correcci|\benviar\b|submit|versi[oó]n\s*\d|esta versi|a[ñn]adir a|add to|favorit|playlist|descargar|download|anuncio|advert|privacidad|privacy|t[eé]rminos|\bterms\b|tab by|chords by|acordes de|letra y acordes|acordes y letra|chords for|chords and lyrics|men[uú]|buscar|search|inicio|home|top \d+|\bcapo\b|cejilla|tono original|ver m[aá]s|siguiente|anterior|p[aá]gina)/i;
 
 function clean(raw){
   const rep={dropped:0};
@@ -243,6 +244,17 @@ function respell(line,cl){
 /* ---------- canonical body -> song model ---------- */
 function parseSong(body){
   const L=String(body||'').split('\n');const secs=[];let cur=null;
+  // "//" around lyric lines = repeat; chords + "(para ir al coro)" after the lyrics = turnaround at the end of the line
+  const openAt=new Set(),closeAt=new Set(),tailAt=new Map();
+  for(let i=0;i<L.length;i++){const s=L[i].trim();if(!s||headerOf(s))continue;
+    const prevC=i>0&&chordLine(L[i-1])&&!headerOf(L[i-1].trim());
+    if(/^\/\//.test(s)&&!chordLine(L[i])&&(prevC||/\/\/\s*(\S.*)?$/.test(s.slice(2)))){L[i]=L[i].replace('//','  ');openAt.add(i)}
+    if(!chordLine(L[i])&&annLine(L[i].trim())===null){const m=L[i].match(/^(.*\S)\s*\/\/(.*)$/);if(m&&/[A-Za-zÁÉÍÓÚáéíóúñÑ]/.test(m[1])){L[i]=m[1]+(m[2]?' '+m[2]:'');closeAt.add(i)}
+      const tk=toks(dashRuns(L[i]));let j=tk.length,note='';
+      if(j&&/\)$/.test(tk[j-1].t)){let k=j-1;while(k>0&&!tk[k].t.startsWith('('))k--;if(tk[k].t.startsWith('(')){note=tk.slice(k,j).map(x=>x.t).join(' ').replace(/^\(|\)$/g,'');j=k}}
+      let k=j;while(k>0&&parseChord(tk[k-1].t))k--;
+      if(k>0&&k<j){const raw=L[i].slice(tk[k].col);const gap=tk[k].col-(tk[k-1].col+tk[k-1].t.length);
+        if(/[^-\s]-[^-\s]/.test(L[i].slice(tk[k].col,tk[j-1].col+tk[j-1].t.length))||gap>=2||note){tailAt.set(i,{ch:tk.slice(k,j).map(x=>x.t),note});L[i]=L[i].slice(0,tk[k].col).replace(/\s+$/,'')}}}}
   const start=(name)=>{cur={name,items:[],note:'',reps:1};
     if(name){let n=name;const pm=n.match(/\s*(\([^)]*\))\s*$/);if(pm&&!/^\(\s*x?\s?\d+\s?x?\s*\)$/i.test(pm[1])){cur.note=pm[1].slice(1,-1);n=n.slice(0,pm.index)}
       const rm=n.match(/\s*(?:\(?\s*x\s?(\d+)\s*\)?|\(?(\d+)\s?x\)?|\[\s*x\s?(\d+)\s*\]|\(?\s*(bis|repetir|repeat)\s*\)?)\s*$/i);if(rm&&rm.index>0){cur.reps=rm[4]?2:+(rm[1]||rm[2]||rm[3]);n=n.slice(0,rm.index)}cur.name=n.trim()}
@@ -258,10 +270,22 @@ function parseSong(body){
     if(!cur)start('');
     const cl=chordLine(l);
     if(cl){const nx=L[i+1];
-      if(nx!==undefined&&nx.trim()&&!chordLine(nx)&&!headerOf(nx.trim())&&annLine(nx.trim())===null&&melLine(nx)===null){splitPhrases({k:'pair',cl,t:nx.replace(/\s+$/,'')}).forEach(x=>cur.items.push(x));i++}
+      if(nx!==undefined&&nx.trim()&&!chordLine(nx)&&!headerOf(nx.trim())&&annLine(nx.trim())===null&&melLine(nx)===null){splitPhrases({k:'pair',cl,t:nx.replace(/\s+$/,'')}).forEach(x=>{x.ln=i+1;cur.items.push(x)});i++}
       else cur.items.push({k:'ch',cl});continue}
-    splitPhrases({k:'tx',t:l.replace(/\s+$/,'')}).forEach(x=>{x.t=x.t.trim();cur.items.push(x)});
+    splitPhrases({k:'tx',t:l.replace(/\s+$/,'')}).forEach(x=>{x.t=x.t.trim();x.ln=i;cur.items.push(x)});
   }
+  for(const s of secs){let open=-1;const lyr=s.items.filter(it=>it.k==='pair'||it.k==='tx');
+    s.items=s.items.map(it=>{if(it.ln==null)return it;let o=it;
+      const tl=tailAt.get(it.ln);if(tl&&(o.k==='pair'||o.k==='tx')){const t=o.t.replace(/\s+$/,'');const base=o.k==='pair'?o.cl.tk.slice():[];let col=t.length+2;const last=base[base.length-1];if(last)col=Math.max(col,last.col+last.t.length+1);
+        tl.ch.forEach(x=>{base.push({t:x,col,c:parseChord(x)});col+=x.length+1});
+        o={k:'pair',t,ln:o.ln,cl:{tk:base,note:[o.cl&&o.cl.note,tl.note].filter(Boolean).join(' · ')}}}
+      if(openAt.has(it.ln))open=lyr.indexOf(it);
+      if(closeAt.has(it.ln)&&open>=0){const idx=lyr.indexOf(it);
+        if(open===0&&idx===lyr.length-1)s.reps*=2;
+        else{const first=(lyr[open].t||'').trim().split(/\s+/).slice(0,3).join(' ');const nt='x2'+(idx>open?' (desde “'+first+'…”)':'');
+          if(o.k==='pair')o=Object.assign({},o,{cl:Object.assign({},o.cl,{note:[nt,o.cl.note].filter(Boolean).join(' · ')})});else o=Object.assign({},o,{note:nt})}
+        open=-1}
+      return o})}
   // trailing repeat marks in lyrics ("(repeat)", "x2", "bis") become a repeat badge
   const RPT=/\s*(\(\s*(?:x\s?\d+|\d+\s?x|bis|repeat|rep\.?|repetir|repite)\s*\)|(?:^|\s)(?:x\s?\d+|\d+x|bis))\s*$/i;
   for(const s of secs){const its=[];for(const it of s.items){
@@ -323,17 +347,32 @@ function splitRepeats(s){
   return [s];
 }
 // attach a second-language version: line by line when the lyric lines match, else whole section below
-const CANON=[[/^(verso|verse|estrofa)/,'v'],[/^(pre[\s-]?coro|precoro|pre[\s-]?chorus|prechorus)/,'p'],[/^(coro|chorus|estribillo|refr[aá]n|refrain|hook)/,'c'],[/^(puente|bridge)/,'b'],[/^(intro|introducci[oó]n|entrada)/,'i'],[/^(final|outro|coda|ending|fin|cierre|salida|tag)/,'o']];
+const CANON=[[/^(verso|verse|estrofa|(?:primera|segunda|tercera|cuarta|1[aª]|2[aª]|3[aª])\s+parte|parte\b)/,'v'],[/^(pre[\s-]?coro|precoro|pre[\s-]?chorus|prechorus)/,'p'],[/^(coro|chorus|estribillo|refr[aá]n|refrain|hook)/,'c'],[/^(puente|bridge)/,'b'],[/^(intro|introducci[oó]n|entrada)/,'i'],[/^(final|outro|coda|ending|fin|cierre|salida|tag)/,'o']];
 function canon(s){const n=(s.name||'').toLowerCase().trim();for(const [re,k] of CANON)if(re.test(n))return k;return s.base||n}
-function pairSong(a,b){
+function pairSong(a,b,label,braw){
   const lyr=s=>s.items.filter(it=>(it.k==='pair'||it.k==='tx')&&(it.t||'').trim());
-  const as=a.secs.filter(s=>lyr(s).length),bs=b.secs.filter(s=>lyr(s).length);
+  const as=a.secs.filter(s=>lyr(s).length),bs=b.secs.filter(s=>lyr(s).length);const used=new Map();
+  // how well do the two versions line up? if badly, show the second one whole, after the first
+  {let ok=0,tot=0;const um=new Set();
+    as.forEach((s,i)=>{let t=null;if(as.length===bs.length)t=bs[i];else{const c=canon(s),occ=as.slice(0,i).filter(x=>canon(x)===c).length;t=bs.filter(x=>canon(x)===c)[occ]||null}
+      if(t&&!um.has(t)){um.add(t);if(lyr(t).length===lyr(s).length)ok+=lyr(t).length}});
+    bs.forEach(t=>{tot+=lyr(t).length});
+    if(tot&&ok/tot<0.5){const src=b;
+      a.secs.push(finSec({name:'— '+(label||'Otra versión')+' —',items:[],reps:1,note:'',div:true}));
+      src.secs.filter(t=>t.items.length).forEach(t=>a.secs.push(finSec({name:t.name,reps:t.reps,items:t.items,note:t.note,only2:true})));
+      a.split=true;return a}}
   as.forEach((s,i)=>{let t=null;
     if(as.length===bs.length)t=bs[i];
     else{const c=canon(s),occ=as.slice(0,i).filter(x=>canon(x)===c).length;t=bs.filter(x=>canon(x)===c)[occ]||null}
-    if(!t)return;
+    if(!t)return;used.set(t,s);
     const la=lyr(s),lb=lyr(t).map(it=>it.t.trim());
     if(la.length===lb.length)la.forEach((it,j)=>{it.t2=lb[j]});else s.alt=lb});
+  // sections that only the second version has are kept, with their own chords, after the section they follow
+  let after=-1;const ins=[];
+  for(const t of b.secs){if(used.has(t)){after=a.secs.indexOf(used.get(t));continue}
+    if(!t.items.length||!lyr(t).length)continue;
+    const x=finSec({name:t.name,reps:t.reps,items:t.items,note:[t.note,'solo en '+(label||'la otra versión')].filter(Boolean).join(' · '),only2:true});ins.push({after,x})}
+  for(let i=ins.length-1;i>=0;i--){const {after,x}=ins[i];a.secs.splice(after<0?a.secs.length:after+1,0,x)}
   return a;
 }
 // rebuild a second-language body using the primary version's chords.

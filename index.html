@@ -473,22 +473,26 @@ function editingNow(){const a=document.activeElement;return a&&(a.tagName==='TEX
 
 /* ---------- state ---------- */
 let pickQ='',tab='songs',cur=null,edit=false,pvMode='screen',narrowShow='edit';
-function songs(){return Object.values(S.songs).sort((a,b)=>(a.title||'').localeCompare(b.title||'','es'))}
+function songs(){const g=s=>{const l=langOf(s);return l==='EN'?0:l==='ES'?1:2};return Object.values(S.songs).sort((a,b)=>g(a)-g(b)||(a.title||'').localeCompare(b.title||'','es'))}
 function sets(){return Object.values(S.sets).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.updated||0)-(a.updated||0))}
 function getSong(id){return id==='example'?EXAMPLE:S.songs[id]}
 function songName(s){return (s.title||'Sin título')+(s.artist&&s.artist.trim()?' - '+s.artist.trim():'')}
 function songKey(s){return s.key||A.detectKey(A.parseSong(s.body))}
+const glC=new Map();function langOf(s){if(s.alts&&s.alts.length&&s.lang)return s.lang;if(s.lang)return s.lang;const k=s.body||'';let v=glC.get(k);if(v==null){v=A.guessLang(k)||'';if(glC.size>500)glC.clear();glC.set(k,v)}return v}
+function altTitles(s){return [s.aka||''].concat((s.alts||[]).map(a=>a.title||'')).map(x=>x.trim()).filter(x=>x&&A.norm(x)!==A.norm(s.title))}
+function searchText(s){return A.norm([s.title,s.artist||''].concat(altTitles(s)).join(' '))}
 function langs(s){return [s.lang||'ES'].concat((s.alts||[]).map(a=>a.lang))}
 const adC=new Map();function adopt(s,a){const k=s.body+'\u0000'+a.body;let r=adC.get(k);if(!r){r=A.adoptChords(s.body,a.body);if(adC.size>60)adC.clear();adC.set(k,r)}return r}
 function bodyOf(s,l){if(!l||l===(s.lang||'ES'))return s.body;const a=(s.alts||[]).find(a=>a.lang===l);return a?adopt(s,a).body:s.body}
 function rawOf(s,l){if(!l||l===(s.lang||'ES'))return s.body;const a=(s.alts||[]).find(a=>a.lang===l);return a?a.body:''}
 function vs(s,v){if(!v||!s.alts||!s.alts.length)return s;const L=langs(s),[l1,l2]=v.split('|');if(!L.includes(l1))return s;
-  return Object.assign({},s,{key:songKey(s),body:bodyOf(s,l1),_b2:l2&&l2!==l1&&L.includes(l2)?bodyOf(s,l2):null})}
+  const at=(s.alts.find(a=>a.lang===l1)||{}).title;
+  return Object.assign({},s,{key:songKey(s),title:at||s.title,body:bodyOf(s,l1),_b2:l2&&l2!==l1&&L.includes(l2)?bodyOf(s,l2):null,_b2raw:l2&&L.includes(l2)?rawOf(s,l2):null,_l2:l2})}
 const MODES=[['full','Completo'],['ident','Resumido'],['compact','Compacto'],['ultra','Ultra compacto'],['chords','Solo acordes']];
 function modeOf(s){return s._simp||P().simp}
 function ovl(v,it){if(!it||(!it.body&&!(it.hide&&it.hide.length)&&!it.simp))return v;return Object.assign({},v,{key:songKey(v),body:it.body||v.body,_hide:it.hide||[],_simp:it.simp||''})}
 function modeSel(a,v,def){return `<select data-a="${a}" aria-label="Formato"><option value="">${esc(def)}</option>${MODES.map(([k,l])=>`<option value="${k}"${v===k?' selected':''}>${l}</option>`).join('')}</select>`}
-function songModel(s){const m=A.parseSong(s.body);if(s._hide&&s._hide.length)m.secs=m.secs.filter((x,i)=>!s._hide.includes(i));if(s._b2)A.pairSong(m,A.parseSong(s._b2));return m}
+function songModel(s){const m=A.parseSong(s.body);if(s._hide&&s._hide.length)m.secs=m.secs.filter((x,i)=>!s._hide.includes(i));if(s._b2)A.pairSong(m,A.parseSong(s._b2),s._l2,s._b2raw);return m}
 function langOpts(s,v){const L=langs(s),o=[];L.forEach(a=>o.push([a,a]));L.forEach(a=>L.forEach(b=>{if(a!==b)o.push([a+'|'+b,a+' + '+b+' (bilingüe)'])}));const cv=o.some(x=>x[0]===v)?v:L[0];
   return o.map(([val,lab])=>`<option value="${esc(val)}"${val===cv?' selected':''}>${esc(lab)}</option>`).join('')}
 function semis(from,to){const a=A.keyInfo(from),b=A.keyInfo(to);if(!a||!b)return 0;let n=((b.i-a.i)%12+12)%12;return n>6?n-12:n}
@@ -665,8 +669,8 @@ async function saveFile(filename,data){
 function renderList(){
   $('#tSongs').classList.toggle('on',tab==='songs');$('#tSets').classList.toggle('on',tab==='sets');
   const q=A.norm($('#q').value),L=$('#list');
-  if(tab==='songs'){let ss=songs().filter(s=>!q||A.norm(s.title+' '+(s.artist||'')).includes(q));
-    let h=ss.map(s=>`<button class="it${cur&&cur.t==='song'&&cur.id===s.id?' on':''}" data-song="${esc(s.id)}"><div><span class="t">${esc(songName(s))}</span>${s.alts&&s.alts.length?`<span class="a">${esc(langs(s).join('/'))}</span>`:''}</div><span class="k">${esc(A.trKey(songKey(s),s.transpose||0))}</span></button>`).join('');
+  if(tab==='songs'){let ss=songs().filter(s=>!q||searchText(s).includes(q));
+    let h=ss.map(s=>`<button class="it${cur&&cur.t==='song'&&cur.id===s.id?' on':''}" data-song="${esc(s.id)}"><div><span class="t">${esc(songName(s))}</span>${altTitles(s).length||(s.alts&&s.alts.length)?`<span class="a">${esc([altTitles(s).join(' · '),s.alts&&s.alts.length?langs(s).join('/'):''].filter(Boolean).join(' · '))}</span>`:''}</div><span class="k">${esc(A.trKey(songKey(s),s.transpose||0))}</span></button>`).join('');
     if(!songs().length)h=`<button class="it${cur&&cur.id==='example'?' on':''}" data-song="example"><div><span class="t">Canción de ejemplo</span><span class="a">Ejemplo, no se guarda</span></div><span class="k">G</span></button><div class="empty">Tu biblioteca está vacía. Pulsa ＋ y pega la letra con acordes de cualquier web.</div>`;
     else if(!ss.length)h='<div class="empty">Nada coincide con la búsqueda.</div>';
     L.innerHTML=h}
@@ -746,7 +750,7 @@ function delSong(s){const n=Object.values(S.sets).filter(st=>st.items.some(i=>i.
     for(const st of Object.values(S.sets)){const l=st.items.length;st.items=st.items.filter(i=>i.songId!==s.id);if(st.items.length!==l)persist('set',st)}
     remove('song',s.id);cur=null;renderList();renderMain();toast('Canción eliminada')})}
 function editorHTML(s){if(edFor!==s.id||!langs(s).includes(edL)){edFor=s.id;edL=langs(s)[0]}const L=langs(s),isAlt=edL!==L[0];return `<div class="editor">
-  <label class="f">Título<input id="eT" value="${esc(s.title)}"></label>
+  <div class="row"><label class="f">Título<input id="eT" value="${esc(s.title)}"></label><label class="f">${s.alts&&s.alts.length?'Título en '+esc(s.alts[0].lang):'Título en otro idioma'}<input id="eT2" value="${esc(s.alts&&s.alts.length?(s.alts[0].title||''):(s.aka||''))}" placeholder="Para buscarla también así"></label></div>
   <div class="row"><label class="f">Artista<input id="eA" value="${esc(s.artist||'')}"></label><label class="f">Tono original<input id="eK" value="${esc(s.key||'')}" placeholder="${esc(A.detectKey(A.parseSong(s.body))||'—')}"></label>
   <label class="f">BPM<input id="eB" inputmode="numeric" value="${esc(s.bpm||'')}"></label><label class="f">Compás<input id="eC" value="${esc(s.time||'')}" placeholder="4/4"></label></div>
   <div class="row"><label class="f">Quién canta<input id="eS" value="${esc(s.singer||'')}"></label></div>
@@ -759,9 +763,9 @@ function editorHTML(s){if(edFor!==s.id||!langs(s).includes(edL)){edFor=s.id;edL=
   <div class="hint">Acordes en la línea de encima de la letra. Secciones en su propia línea (VERSO, CORO, PUENTE…). Escribe solo el nombre de una sección para repetirla, y añade x2 para indicar repeticiones. Una línea que empieza por <b>//</b> es una anotación; una línea de notas en minúscula (ccdddeeef) o que empieza por <b>♪</b> es una melodía y se transporta con la canción.</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="eClean">Limpiar formato</button><button id="eDel" style="color:#c92a2a">Eliminar canción</button>${window.innerWidth<=1100?'<button id="ePv" class="pri">Ver hoja</button>':''}</div></div>`}
 function bindEditor(s){
-  let t;const upd=()=>{s.title=$('#eT').value;s.artist=$('#eA').value;s.key=$('#eK').value.trim();s.bpm=$('#eB').value.trim();s.time=$('#eC').value.trim();s.singer=$('#eS').value;s.notes=$('#eN').value;if(edL===langs(s)[0])s.body=$('#eBody').value;else{const a=s.alts.find(a=>a.lang===edL);if(a)a.body=$('#eBody').value}
+  let t;const upd=()=>{s.title=$('#eT').value;{const v=$('#eT2').value;if(s.alts&&s.alts.length)s.alts[0].title=v;else s.aka=v}s.artist=$('#eA').value;s.key=$('#eK').value.trim();s.bpm=$('#eB').value.trim();s.time=$('#eC').value.trim();s.singer=$('#eS').value;s.notes=$('#eN').value;if(edL===langs(s)[0])s.body=$('#eBody').value;else{const a=s.alts.find(a=>a.lang===edL);if(a)a.body=$('#eBody').value}
     persist('song',s);clearTimeout(t);t=setTimeout(()=>{renderPreview();renderList();$('.tool h1').textContent=s.title||'Sin título'},180)};
-  ['#eT','#eA','#eK','#eB','#eC','#eS','#eN','#eBody'].forEach(id=>$(id).addEventListener('input',upd));
+  ['#eT','#eT2','#eA','#eK','#eB','#eC','#eS','#eN','#eBody'].forEach(id=>$(id).addEventListener('input',upd));
   const ins=(pre)=>{const ta=$('#eBody'),v=ta.value,p0=ta.selectionStart;const le=v.indexOf('\n',p0);const at=le<0?v.length:le;const txt='\n'+pre;ta.value=v.slice(0,at)+txt+v.slice(at);ta.focus();ta.selectionStart=ta.selectionEnd=at+txt.length;upd()};
   $('.editor .lgt').onclick=e=>{const b=e.target.closest('[data-l]');if(b){edL=b.dataset.l;renderMain()}};
   $('#eLAdd').onclick=()=>addLangDlg(s);$('#eMrg').onclick=()=>mergeDlg(s);
@@ -789,12 +793,13 @@ function bindEditor(s){
 function addLangDlg(s){const L=langs(s),sug=['EN','ES','PT','FR','IT','DE'].find(x=>!L.includes(x))||'';
   dlg(`<h2>Otro idioma para “${esc(s.title||'Sin título')}”</h2><p class="note">Pega la versión en el otro idioma con sus acordes, que sirven de guía para saber dónde van, o solo la letra. Se usan siempre los acordes de la versión principal (${esc(L[0])}), con el mismo tono y transposición. Si la estructura es muy distinta, mejor guárdala como canción aparte.</p>
   <label class="f">Código del idioma<input id="aL" value="${sug}" maxlength="5" style="width:90px;text-transform:uppercase"></label>
+  <label class="f">Título en ese idioma<input id="aTi" placeholder="Por ejemplo: Bondad de Dios" value="${esc(s.aka||'')}"></label>
   <textarea id="aT" placeholder="Pega aquí la versión en el otro idioma…" spellcheck="false"></textarea>
   <div class="acts"><button id="aC">Cancelar</button><button class="pri" id="aGo">Añadir idioma</button></div>`);
   setTimeout(()=>$('#aT').focus(),50);$('#aC').onclick=closeDlg;
   $('#aGo').onclick=()=>{const l=$('#aL').value.trim().toUpperCase(),raw=$('#aT').value;
     if(!l){toast('Pon un código, por ejemplo EN');return}if(langs(s).includes(l)){toast('Esa canción ya tiene '+l);return}if(!raw.trim()){toast('Pega primero la letra');return}
-    const r=A.clean(raw);s.alts=(s.alts||[]).concat([{lang:l,body:r.body}]);s.vl=langs(s)[0]+'|'+l;edL=l;persist('song',s);closeDlg();renderList();renderMain();
+    const r=A.clean(raw);const ti=$('#aTi').value.trim()||r.meta.title||'';s.alts=(s.alts||[]).concat([{lang:l,body:r.body,title:ti}]);if(ti&&A.norm(ti)===A.norm(s.aka||''))s.aka='';s.vl=langs(s)[0]+'|'+l;edL=l;persist('song',s);closeDlg();renderList();renderMain();
     const ad=adopt(s,s.alts[s.alts.length-1]),nI=ad.issues.filter(i=>i.kind==='count').length,nA=ad.issues.length-nI;
     const m=A.parseSong(s.body);A.pairSong(m,A.parseSong(ad.body));let ln=0,sc=0;m.secs.forEach(x=>{if(x.alt)sc++;x.items.forEach(i=>{if(i.t2)ln++})});
     if(nI||nA)setTimeout(()=>toast(nI?`${nI} línea(s) de ${l} tienen distinto número de acordes: revísalas en el editor.`:`Acordes de ${l} colocados de forma aproximada: puedes ajustarlos en el editor.`,6500),6800);
@@ -819,7 +824,7 @@ function mergeDlg(s){const others=songs().filter(x=>x.id!==s.id);if(!others.leng
     const keep=aKeeps?s:o,gone=aKeeps?o:s,lk=aKeeps?la:lb,lg=aKeeps?lb:la;
     const ki=A.keyInfo(songKey(keep)),flat=ki?A.useFlats(songKey(keep)):false;
     const shift=A.keyShift(keep.body,gone.body);const goneKey=songKey(gone);
-    const add=[{lang:lg,body:A.transposeBody(gone.body,shift,flat)}].concat((gone.alts||[]).map(a=>({lang:a.lang,body:A.transposeBody(a.body,shift,flat)})));
+    const add=[{lang:lg,title:gone.title,body:A.transposeBody(gone.body,shift,flat)}].concat((gone.alts||[]).map(a=>({lang:a.lang,title:a.title||'',body:A.transposeBody(a.body,shift,flat)})));
     keep.lang=lk;keep.alts=(keep.alts||[]).filter(a=>a.lang!==lk);for(const a of add)if(!langs(keep).includes(a.lang))keep.alts.push(a);
     keep.vl=lk+'|'+lg;if(!keep.artist&&gone.artist)keep.artist=gone.artist;persist('song',keep);
     if($('#mDel').checked){for(const st of Object.values(S.sets)){let ch=false;st.items.forEach(it=>{if(it.songId===gone.id){if(!it.key)it.key=A.trKey(songKey(gone),gone.transpose||0);it.songId=keep.id;if(!it.lang)it.lang=lg;ch=true}});if(ch)persist('set',st)}remove('song',gone.id)}
@@ -881,7 +886,7 @@ function renderSet(){
     else return;persist('set',st);renderSet()});
   $('.setv').addEventListener('change',e=>{const a=e.target.dataset.a;if(a!=='key'&&a!=='lang'&&a!=='simp')return;const i=+e.target.closest('.srow').dataset.i;st.items[i][a]=e.target.value;persist('set',st)});
   const lib=()=>{const q=A.norm(pickQ);const inSet=new Set(st.items.map(i=>i.songId));
-    $('#sLib').innerHTML=songs().filter(x=>!q||A.norm(x.title+' '+(x.artist||'')).includes(q)).map(x=>`<div class="prow"><div><b>${esc(x.title||'Sin título')}</b><small>${esc(x.artist||'')}</small></div><span class="k">${esc(A.trKey(songKey(x),x.transpose||0))}</span><button data-add="${esc(x.id)}" class="${inSet.has(x.id)?'':'pri'}">${inSet.has(x.id)?'✓ Añadida':'＋ Añadir'}</button></div>`).join('')||(songs().length?'<div class="empty">Ninguna canción coincide.</div>':'')};
+    $('#sLib').innerHTML=songs().filter(x=>!q||searchText(x).includes(q)).map(x=>`<div class="prow"><div><b>${esc(x.title||'Sin título')}</b><small>${esc(x.artist||'')}</small></div><span class="k">${esc(A.trKey(songKey(x),x.transpose||0))}</span><button data-add="${esc(x.id)}" class="${inSet.has(x.id)?'':'pri'}">${inSet.has(x.id)?'✓ Añadida':'＋ Añadir'}</button></div>`).join('')||(songs().length?'<div class="empty">Ninguna canción coincide.</div>':'')};
   lib();
   $('#sQ').oninput=e=>{pickQ=e.target.value;lib()};
   $('#sLib').onclick=e=>{const b=e.target.closest('[data-add]');if(!b)return;const sc=$('.setv').scrollTop;st.items.push({songId:b.dataset.add,key:'',lang:(S.songs[b.dataset.add]||{}).vl||''});persist('set',st);renderSet();renderList();$('.setv').scrollTop=sc;toast('Añadida al setlist')};
@@ -970,7 +975,7 @@ function settingsDlg(){const p=P();
   $('#pOk').onclick=()=>{closeDlg();renderMain()};
 }
 function backup(){
-  const out=[];for(const s of songs()){out.push(`{title: ${s.title}}`);for(const [k,d] of [['artist','artist'],['key','key'],['bpm','tempo'],['time','time'],['singer','x_singer'],['notes','x_notes'],['transpose','x_transpose']])if(s[k])out.push(`{${d}: ${String(s[k]).replace(/\n/g,' ')}}`);if(s.alts&&s.alts.length){out.push(`{x_lang0: ${s.lang||'ES'}}`);if(s.vl)out.push(`{x_view: ${s.vl}}`)}out.push(s.body);for(const a of s.alts||[])out.push(`{x_lang: ${a.lang}}`,a.body);out.push('','{new_song}')}
+  const out=[];for(const s of songs()){out.push(`{title: ${s.title}}`);for(const [k,d] of [['artist','artist'],['key','key'],['bpm','tempo'],['time','time'],['singer','x_singer'],['notes','x_notes'],['transpose','x_transpose']])if(s[k])out.push(`{${d}: ${String(s[k]).replace(/\n/g,' ')}}`);if(s.aka)out.push(`{x_aka: ${s.aka}}`);if(s.alts&&s.alts.length){out.push(`{x_lang0: ${s.lang||'ES'}}`);if(s.vl)out.push(`{x_view: ${s.vl}}`)}out.push(s.body);for(const a of s.alts||[])out.push(`{x_lang: ${a.lang}}`+(a.title?`\n{x_title: ${a.title}}`:''),a.body);out.push('','{new_song}')}
   for(const st of sets())out.push(`{x_setlist: ${st.name} | ${st.date||''} | ${st.items.map(it=>{const s=S.songs[it.songId];return s?s.title.replace(/[;=|]/g,' ')+'='+(it.key||''):''}).filter(Boolean).join('; ')}}`);
   const txt=out.join('\n');
   saveFile('atril-copia.txt',txt).then(()=>toast('Copia descargada')).catch(e=>toast(e&&e.code==='declined'?'Cancelado':'No se pudo descargar'));
@@ -981,11 +986,11 @@ function parseTxt(txt,fname){const out={songs:[],sets:[]};txt=String(txt).replac
   for(const chunk of txt.split(/^\{new_song\}\s*$/m)){
     for(const x of chunk.matchAll(/^\{x_setlist:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*)\}\s*$/gm))out.sets.push({name:x[1],date:x[2],items:x[3].split(';').map(p=>{const [t,k]=p.split('=');return {title:(t||'').trim(),key:(k||'').trim()}}).filter(x=>x.title)});
     const body=chunk.replace(/^\{x_setlist:.*\}\s*$/gm,'');const meta={};
-    const lines=body.split('\n');const keep=[];const alts=[];let tgt=keep;for(const l of lines){const lg=l.match(/^\{x_lang:\s*(.*?)\s*\}\s*$/);if(lg){const a={lang:lg[1].toUpperCase(),lines:[]};alts.push(a);tgt=a.lines;continue}const d=l.match(/^\{(title|t|artist|key|tempo|time|x_singer|x_notes|x_transpose|x_lang0|x_view):\s*(.*)\}\s*$/);if(d)meta[d[1]==='t'?'title':d[1]]=d[2];else tgt.push(l)}
+    const lines=body.split('\n');const keep=[];const alts=[];let tgt=keep;for(const l of lines){const lg=l.match(/^\{x_lang:\s*(.*?)\s*\}\s*$/);if(lg){const a={lang:lg[1].toUpperCase(),lines:[],title:''};alts.push(a);tgt=a.lines;continue}const xt=l.match(/^\{x_title:\s*(.*?)\s*\}\s*$/);if(xt&&alts.length){alts[alts.length-1].title=xt[1];continue}const d=l.match(/^\{(title|t|artist|key|tempo|time|x_singer|x_notes|x_transpose|x_lang0|x_view|x_aka):\s*(.*)\}\s*$/);if(d)meta[d[1]==='t'?'title':d[1]]=d[2];else tgt.push(l)}
     let b=keep.join('\n').trim();if(!meta.title||!b)continue;
     if(/\[[A-G][#b]?[^\]\s]*\]\S/.test(b)){const r=A.clean(b);b=r.body;if(!meta.key&&r.meta.key)meta.key=r.meta.key}
-    const s={title:meta.title.trim(),artist:meta.artist||'',key:meta.key||'',bpm:meta.tempo||'',time:meta.time||'',singer:meta.x_singer||'',notes:meta.x_notes||'',transpose:+meta.x_transpose||0,body:b};
-    if(alts.length){s.lang=(meta.x_lang0||'ES').toUpperCase();s.alts=alts.map(x=>({lang:x.lang,body:x.lines.join('\n').trim()}));s.vl=meta.x_view||''}
+    const s={title:meta.title.trim(),artist:meta.artist||'',key:meta.key||'',bpm:meta.tempo||'',time:meta.time||'',singer:meta.x_singer||'',notes:meta.x_notes||'',transpose:+meta.x_transpose||0,body:b};if(meta.x_aka)s.aka=meta.x_aka;
+    if(alts.length){s.lang=(meta.x_lang0||'ES').toUpperCase();s.alts=alts.map(x=>({lang:x.lang,title:x.title||'',body:x.lines.join('\n').trim()}));s.vl=meta.x_view||''}
     out.songs.push(s)}
   return out}
 async function importFiles(files){files=[...files];if(!files.length)return;
