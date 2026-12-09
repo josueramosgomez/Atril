@@ -708,7 +708,7 @@ function renderMain(){
    <span class="sp"></span>
    <span class="seg" id="pvm"><button data-v="screen" class="${pvMode==='screen'?'on':''}">Pantalla</button><button data-v="page" class="${pvMode==='page'?'on':''}">Hoja PDF</button></span>
    ${cur.id==='example'?'':`<button id="edB" class="${edit?'pri':''}">✎ Editar</button>`}
-   <button id="pdfB">PDF</button><button class="pri" id="stB2">▶ Atril</button></div>
+   <button id="pdfB">PDF</button>${cur.id==='example'?'':'<button id="delB" class="ico" title="Eliminar canción" aria-label="Eliminar canción">🗑</button>'}<button class="pri" id="stB2">▶ Atril</button></div>
    <div class="content${edit?' ed':''}${edit&&narrow&&narrowShow==='pv'?' both':''}">${edit?editorHTML(s):''}<div class="pv${pvMode==='screen'&&p.fit?' fit':''}" id="pv"></div></div>`;
   bindDrawer();paintSave();
   $('#styS').onchange=e=>applyStyle(e.target.value);
@@ -722,6 +722,7 @@ function renderMain(){
   $('#simp').onclick=e=>{const b=e.target.closest('button');if(b){P().simp=b.dataset.v;persist('prefs',P());renderMain()}};
   $('#pvm').onclick=e=>{const b=e.target.closest('button');if(b){pvMode=b.dataset.v;if(edit&&narrow)narrowShow='pv';renderMain()}};
   if($('#edB'))$('#edB').onclick=()=>{edit=!edit;narrowShow='edit';renderMain()};
+  if($('#delB'))$('#delB').onclick=()=>delSong(s);
   $('#pdfB').onclick=()=>savePDF([{s:vs(s,s.vl),n}],null,songName(s));
   $('#stB2').onclick=()=>stageOpen([{id:s.id,n,v:s.vl}],0);
   if(edit)bindEditor(s);
@@ -740,6 +741,10 @@ function renderPreview(){
   }
 }
 let edL='',edFor=null;
+function delSong(s){const n=Object.values(S.sets).filter(st=>st.items.some(i=>i.songId===s.id)).length;
+  confirmDlg(`¿Eliminar “${songName(s)}”?`+(n?` También se quitará de ${n} setlist${n>1?'s':''}.`:''),()=>{
+    for(const st of Object.values(S.sets)){const l=st.items.length;st.items=st.items.filter(i=>i.songId!==s.id);if(st.items.length!==l)persist('set',st)}
+    remove('song',s.id);cur=null;renderList();renderMain();toast('Canción eliminada')})}
 function editorHTML(s){if(edFor!==s.id||!langs(s).includes(edL)){edFor=s.id;edL=langs(s)[0]}const L=langs(s),isAlt=edL!==L[0];return `<div class="editor">
   <label class="f">Título<input id="eT" value="${esc(s.title)}"></label>
   <div class="row"><label class="f">Artista<input id="eA" value="${esc(s.artist||'')}"></label><label class="f">Tono original<input id="eK" value="${esc(s.key||'')}" placeholder="${esc(A.detectKey(A.parseSong(s.body))||'—')}"></label>
@@ -776,9 +781,7 @@ function bindEditor(s){
     edL=langs(s)[0];persist('song',s);renderList();renderMain()});
   $('#eAnn').onclick=()=>ins('// ');$('#eMel').onclick=()=>ins('♪ ');
   $('#eClean').onclick=()=>{const r=A.clean($('#eBody').value);$('#eBody').value=r.body;if(!s.key&&r.meta.key)$('#eK').value=r.meta.key;upd();toast('Formato limpiado')};
-  $('#eDel').onclick=()=>confirmDlg(`¿Eliminar “${s.title||'Sin título'}”? También se quitará de tus setlists.`,()=>{
-    for(const st of Object.values(S.sets)){const l=st.items.length;st.items=st.items.filter(i=>i.songId!==s.id);if(st.items.length!==l)persist('set',st)}
-    remove('song',s.id);cur=null;renderList();renderMain()});
+  $('#eDel').onclick=()=>delSong(s);
   if($('#ePv'))$('#ePv').onclick=()=>{narrowShow='pv';renderMain()};
 }
 
@@ -946,7 +949,7 @@ function settingsDlg(){const p=P();
   <label class="f">Distribución<select id="pLay"><option value="auto">Automática: 1 hoja, 1 o 2 columnas</option><option value="1">1 columna en 1 hoja</option><option value="2">2 columnas en 1 hoja</option><option value="multi">Varias hojas, letra grande</option></select></label></div>
   ${DRIVE?`<h4>Google Drive</h4><p class="note">${gTok?'Conectado: tu biblioteca se guarda en el archivo atril-biblioteca.json de tu Drive y se sincroniza sola en todos los dispositivos donde entres con la misma cuenta.':'Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${gTok?'<button id="dSync">Sincronizar ahora</button><button id="dOff">Desconectar</button>':'<button class="pri" id="dOn">Conectar Google Drive</button>'}</div>`:''}
   <h4>Copia de seguridad</h4><p class="note">${(window.claude&&window.claude.use)?'Tus canciones se guardan online en tu cuenta de Claude, como texto plano (unos pocos KB por canción). ':''}Puedes descargar todo en un solo archivo de texto con formato ChordPro, y volver a cargarlo aquí cuando quieras.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bk">Descargar copia (.txt)</button><label class="f" style="display:inline-flex"><span class="note">Importar o restaurar (.txt, puedes elegir varios)</span><input type="file" id="bkIn" multiple accept=".txt,.cho,.chordpro,.crd,.pro,text/plain"></label></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bk">Descargar copia (.txt)</button><button id="bkDel" style="color:#c92a2a">🗑 Borrar todo…</button><label class="f" style="display:inline-flex"><span class="note">Importar o restaurar (.txt, puedes elegir varios)</span><input type="file" id="bkIn" multiple accept=".txt,.cho,.chordpro,.crd,.pro,text/plain"></label></div>
   <div class="acts"><button class="pri" id="pOk">Listo</button></div>`);
   $('#pCols').value=p.cols;$('#pTh').value=p.theme;$('#pPa').value=p.paper;$('#pLay').value=p.pdfLayout;
   const ch=()=>{persist('prefs',p);applyPrefs();mcache.clear();if(cur)renderPreview()};
@@ -959,7 +962,11 @@ function settingsDlg(){const p=P();
   $('#pPa').onchange=e=>{p.paper=e.target.value;ch()};$('#pLay').onchange=e=>{p.pdfLayout=e.target.value;ch()};
   $('#dlg').querySelectorAll('[data-show]').forEach(c=>c.onchange=()=>{p.show[c.dataset.show]=c.checked;ch()});
   if($('#dOn'))$('#dOn').onclick=()=>{closeDlg();driveConnect()};if($('#dSync'))$('#dSync').onclick=()=>{closeDlg();driveSync()};if($('#dOff'))$('#dOff').onclick=()=>{driveDisconnect();closeDlg()};
-  $('#bk').onclick=backup;$('#bkIn').onchange=e=>{const fs=[...e.target.files];if(!fs.length)return;closeDlg();importFiles(fs)};
+  $('#bk').onclick=backup;$('#bkDel').onclick=()=>{const ns=songs().length,nl=sets().length;
+    dlg(`<h2>Borrar toda la biblioteca</h2><p>Se borrarán <b>${ns} canciones</b> y <b>${nl} setlists</b>${DRIVE&&gTok?', también de tu Google Drive':''}. No se puede deshacer.</p><p class="note">Consejo: antes pulsa “Descargar copia” para guardar una copia.</p>
+    <label class="f">Escribe BORRAR para confirmar<input id="dAll" autocomplete="off"></label><div class="acts"><button id="dN">Cancelar</button><button class="pri" id="dY" style="background:#c92a2a;border-color:#c92a2a" disabled>Borrar todo</button></div>`);
+    $('#dAll').oninput=e=>{$('#dY').disabled=e.target.value.trim().toUpperCase()!=='BORRAR'};$('#dN').onclick=closeDlg;
+    $('#dY').onclick=()=>{for(const s of songs())remove('song',s.id);for(const st of sets())remove('set',st.id);cur=null;closeDlg();renderList();renderMain();toast(`Borradas ${ns} canciones y ${nl} setlists`)}};$('#bkIn').onchange=e=>{const fs=[...e.target.files];if(!fs.length)return;closeDlg();importFiles(fs)};
   $('#pOk').onclick=()=>{closeDlg();renderMain()};
 }
 function backup(){
