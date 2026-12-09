@@ -359,7 +359,12 @@ function buildBlocks(song,mode){
   for(const s of (mode==='full'?song.secs:song.secs.flatMap(splitRepeats))){
     let target=null,endNote='';
     if(!s.items.length){target=findName(s.name);
-      if(!target){blocks.push({name:s.name,reps:s.reps,note:s.note,items:[],ref:true});continue}}
+      if(!target){blocks.push({name:s.name,reps:s.reps,note:s.note,items:[],ref:true});continue}
+      // instrumental parts always show their chords
+      if(chordOnly(target)){const tg=target.alias||target;blocks.push({name:s.name,reps:s.reps,note:s.note,items:tg.items,src:tg,inst:true,same:true});continue}}
+    else if(chordOnly(s)){const t=full.find(t=>chordOnly(t)&&t.sig.join()===s.sig.join());
+      if(t){const tg=t.alias||t;s.alias=tg;full.push(s);blocks.push({name:s.name,reps:s.reps,note:s.note,items:tg.items,src:tg,inst:true,same:true});continue}
+      full.push(s);blocks.push({name:s.name,reps:s.reps,note:s.note,items:s.items,src:s,inst:true});continue}
     else{
       target=full.find(t=>t.sig.join()===s.sig.join()&&t.txt===s.txt)||null;
       if(!target&&mode!=='full'){
@@ -372,16 +377,19 @@ function buildBlocks(song,mode){
       else blocks.push({name:s.name,reps:s.reps,note:s.note,items:[],ref:true,src:target,endChord:endNote?findLast(s):null});
       continue}
     let lyricsOnly=false,like=null;
-    if(mode==='compact'&&s.sig.length){like=full.find(t=>t.base&&t.base===s.base&&t.sig.join()===s.sig.join());if(like)lyricsOnly=true}
+    if((mode==='compact'||mode==='ultra'||mode==='chords')&&s.sig.length){like=full.find(t=>t.base&&t.base===s.base&&t.sig.join()===s.sig.join());
+      if(like&&mode!=='compact'){blocks.push({name:s.name,reps:s.reps,note:s.note,items:[],ref:true,src:like,like:like.name===s.name?null:like.name});continue}
+      if(like)lyricsOnly=true}
     full.push(s);blocks.push({name:s.name,reps:s.reps,note:s.note,items:s.items,alt:s.alt,src:s,lyricsOnly,like:like&&like.name});
   }
   // merge consecutive repeats of the same section
   const out=[];
   for(const b of blocks){const p=out[out.length-1];
-    if(p&&b.ref&&b.src&&p.src===b.src&&p.name===b.name){p.reps+=b.reps;if(b.endChord)p.endChord=b.endChord,p.endLast=true;else p.endLast=false;continue}
+    if(p&&b.src&&p.src===b.src&&p.name===b.name&&(b.ref||(b.inst&&b.same&&p.inst))){p.reps+=b.reps;if(b.endChord)p.endChord=b.endChord,p.endLast=true;else p.endLast=false;continue}
     out.push(Object.assign({},b,{endLast:!!b.endChord}));}
   return out;
 }
+function chordOnly(s){return s.items.length>0&&s.items.some(i=>i.cl)&&!s.items.some(i=>(i.k==='pair'||i.k==='tx')&&(i.t||'').trim())}
 function findLast(s){for(let i=s.items.length-1;i>=0;i--){const it=s.items[i];if(it.cl){const cs=it.cl.tk.filter(k=>k.c);if(cs.length)return cs[cs.length-1].c}}return null}
 
 /* ---------- segments for chord-over-lyric rendering ---------- */
@@ -430,12 +438,13 @@ function layoutPages(model,opts){
     const rows=[];const s2=sz*0.9;
     const addT2=(t)=>{for(const ln of wrapText(t,colW,false,s2))rows.push({h:s2*1.25,ops:[{k:'l2',x:0,dy:s2*0.92,t:ln,s:s2}]})};
     let label=b.name+(b.reps>1?' x'+b.reps:'');
-    const nts=[];if(b.note)nts.push(b.note);if(b.endChord)nts.push((b.reps>1&&b.endLast?'último ':'')+'termina en '+opts.fmt(b.endChord));if(b.lyricsOnly&&b.like)nts.push('acordes como '+b.like);
+    const nts=[];if(b.note)nts.push(b.note);if(b.endChord)nts.push((b.reps>1&&b.endLast?'último ':'')+'termina en '+opts.fmt(b.endChord));if(b.like)nts.push((b.lyricsOnly?'acordes como ':'como ')+b.like);
     if(b.name){const ops=[{k:'hd',x:0,dy:lh.hd*0.82,t:label,s:sz,ref:!!b.ref,cw:colW}];
       if(nts.length){const lw=opts.measure(label+'  ',true,sz)+sz*0.6;ops.push({k:'nt',x:lw,dy:lh.hd*0.82,t:nts.join(' · '),s:sz*0.85})}
       rows.push({h:lh.hd+(b.items.length?sz*0.3:0),ops})}
-    for(const it of b.items){
-      if(it.k==='gap'){rows.push({h:lh.gap,ops:[]});continue}
+    for(let it of b.items){
+      if(it.k==='gap'){if(!opts.chordsOnly)rows.push({h:lh.gap,ops:[]});continue}
+      if(opts.chordsOnly){if(it.k==='tx')continue;if(it.k==='pair')it={k:'ch',cl:it.cl}}
       if(it.k==='nt'){if(opts.showAnn===false)continue;for(const ln of wrapText(it.t,colW,false,sz*0.88))rows.push({h:sz*1.22,ops:[{k:'an',x:0,dy:sz*0.9,t:ln,s:sz*0.88}]});continue}
       if(it.k==='mel'){if(opts.showMel===false)continue;const t=opts.mel?opts.mel(it.t):it.t;for(const ln of wrapText(t,colW,false,sz))rows.push({h:sz*1.32,ops:[{k:'mel',x:0,dy:sz,t:ln,s:sz}]});continue}
       if(it.k==='tx'||(b.lyricsOnly&&it.k==='pair')){const t=it.k==='tx'?it.t:it.t.trim();

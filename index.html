@@ -133,6 +133,7 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .s{display:inline-flex;flex-direction:column}
 .s .c{color:var(--cc);font-weight:var(--cw);white-space:pre;padding-right:.3em;line-height:1.15}
 .s .c.e{padding:0;min-height:1.15em}
+.g.nc .c{display:none}
 .s .c.y{color:inherit;opacity:.55;font-weight:400}
 .s .l{display:flex;white-space:pre}
 .s.j .l::after{content:"-";flex:1 1 0;width:0;overflow:hidden;text-align:center;opacity:.45}
@@ -475,7 +476,8 @@ function bodyOf(s,l){if(!l||l===(s.lang||'ES'))return s.body;const a=(s.alts||[]
 function rawOf(s,l){if(!l||l===(s.lang||'ES'))return s.body;const a=(s.alts||[]).find(a=>a.lang===l);return a?a.body:''}
 function vs(s,v){if(!v||!s.alts||!s.alts.length)return s;const L=langs(s),[l1,l2]=v.split('|');if(!L.includes(l1))return s;
   return Object.assign({},s,{key:songKey(s),body:bodyOf(s,l1),_b2:l2&&l2!==l1&&L.includes(l2)?bodyOf(s,l2):null})}
-function songModel(s){const m=A.parseSong(s.body);if(s._b2)A.pairSong(m,A.parseSong(s._b2));return m}
+function ovl(v,it){if(!it||(!it.body&&!(it.hide&&it.hide.length)))return v;return Object.assign({},v,{key:songKey(v),body:it.body||v.body,_hide:it.hide||[]})}
+function songModel(s){const m=A.parseSong(s.body);if(s._hide&&s._hide.length)m.secs=m.secs.filter((x,i)=>!s._hide.includes(i));if(s._b2)A.pairSong(m,A.parseSong(s._b2));return m}
 function langOpts(s,v){const L=langs(s),o=[];L.forEach(a=>o.push([a,a]));L.forEach(a=>L.forEach(b=>{if(a!==b)o.push([a+'|'+b,a+' + '+b+' (bilingüe)'])}));const cv=o.some(x=>x[0]===v)?v:L[0];
   return o.map(([val,lab])=>`<option value="${esc(val)}"${val===cv?' selected':''}>${esc(lab)}</option>`).join('')}
 function semis(from,to){const a=A.keyInfo(from),b=A.keyInfo(to);if(!a||!b)return 0;let n=((b.i-a.i)%12+12)%12;return n>6?n-12:n}
@@ -505,15 +507,16 @@ function metaParts(s,n){const p=P().show,m=[],l=[];const k=A.trKey(songKey(s),n)
   if(p.artist&&s.artist)l.push(s.artist);if(p.singer&&s.singer)l.push('Canta: '+s.singer);
   return {m,l,notes:p.notes?(s.notes||''):''}}
 function sheetHTML(s,n,setNote){
-  const mel=melFor(s,n),fmt=fmtFor(s,n),song=songModel(s),l2=t=>t?`<div class="ln l2">${esc(t)}</div>`:'',blocks=A.buildBlocks(song,P().simp),mp=metaParts(s,n);
+  const mel=melFor(s,n),fmt=fmtFor(s,n),co=P().simp==='chords',song=songModel(s),l2=t=>t?`<div class="ln l2">${esc(t)}</div>`:'',blocks=A.buildBlocks(song,P().simp),mp=metaParts(s,n);
   let h=`<div class="sh-h"><div class="tt"><h2>${esc(s.title||'Sin título')}</h2><div class="mr">${mp.m.map(x=>`<span>${esc(x)}</span>`).join('')}</div></div>`+
     (mp.l.length?`<div class="ml">${esc(mp.l.join(' · '))}</div>`:'')+(mp.notes?`<div class="nt">${esc(mp.notes)}</div>`:'')+(setNote&&P().showAnn?`<div class="setnote">Nota del set: ${esc(setNote)}</div>`:'')+`</div>`;
   for(const b of blocks){
-    const nts=[];if(b.note)nts.push(b.note);if(b.endChord)nts.push((b.reps>1&&b.endLast?'último ':'')+'termina en '+fmt(b.endChord));if(b.lyricsOnly&&b.like)nts.push('acordes como '+b.like);
+    const nts=[];if(b.note)nts.push(b.note);if(b.endChord)nts.push((b.reps>1&&b.endLast?'último ':'')+'termina en '+fmt(b.endChord));if(b.like)nts.push((b.lyricsOnly?'acordes como ':'como ')+b.like);
     h+=`<section class="sec${b.ref?' ref':''}">`;
     if(b.name)h+=`<h3><span>${esc(b.name+(b.reps>1?' x'+b.reps:''))}</span>${nts.length?`<em>${esc(nts.join(' · '))}</em>`:''}</h3>`;
-    for(const it of b.items){
-      if(it.k==='gap'){h+='<div class="gap"></div>';continue}
+    for(let it of b.items){
+      if(it.k==='gap'){if(!co)h+='<div class="gap"></div>';continue}
+      if(co){if(it.k==='tx')continue;if(it.k==='pair')it={k:'ch',cl:it.cl,t2:null}}
       if(it.k==='nt'){if(P().showAnn)h+=`<div class="ln an">✎ ${esc(it.t)}</div>`;continue}
       if(it.k==='mel'){if(P().showMel)h+=`<div class="ln mel">♪ ${esc(mel(it.t))}</div>`;continue}
       if(it.k==='tx'){h+=`<div class="ln tx">${esc(it.t)}</div>`+l2(it.t2);continue}
@@ -529,7 +532,11 @@ function sheetHTML(s,n,setNote){
   }
   return h;
 }
-function fitSheet(box,sheet){
+function fixWraps(sheet){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.remove('nc'));
+  sheet.querySelectorAll('.ln').forEach(ln=>{const gs=[...ln.children].filter(x=>x.classList.contains('g'));if(gs.length<2)return;
+    const rows=new Map();gs.forEach(g=>{const t=Math.round(g.offsetTop);if(!rows.has(t))rows.set(t,[]);rows.get(t).push(g)});if(rows.size<2)return;
+    for(const r of rows.values())if(!r.some(g=>g.querySelector('.c:not(.e)')))r.forEach(g=>g.classList.add('nc'))})}
+function fitSheet(box,sheet){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.remove('nc'));
   const H=box.clientHeight,W=box.clientWidth;if(!H||!W)return;
   sheet.style.height=H+'px';
   const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;
@@ -540,8 +547,8 @@ function fitSheet(box,sheet){
     while(hi-lo>0.5){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(fits())lo=m;else hi=m}
     if(!best||lo>best.s*(c>1?1.12:1))best={c,s:lo}}
   sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';
-  if(best.s<14){sheet.style.columnCount=W>=900?2:1;sheet.style.fontSize=Math.min(18,Math.max(15,W/40))+'px';sheet.style.height='auto';sheet.style.columnFill='balance';box.style.overflow='auto';return}
-  sheet.style.columnFill='';
+  if(best.s<14){sheet.style.columnCount=W>=900?2:1;sheet.style.fontSize=Math.min(18,Math.max(15,W/40))+'px';sheet.style.height='auto';sheet.style.columnFill='balance';box.style.overflow='auto';fixWraps(sheet);return}
+  sheet.style.columnFill='';fixWraps(sheet);
   if(!fits()){sheet.style.height='auto';box.style.overflow='auto'}else box.style.overflow='hidden';
 }
 
@@ -552,7 +559,7 @@ function measurer(fam){return (t,bold,sz)=>{const k=fam+(bold?'1':'0')+t;let w=m
 function pdfModel(s,n,setNote){const mp=metaParts(s,n);return {setNote:P().showAnn?setNote||'':'',title:s.title||'Sin título',metaRight:mp.m.join('  ·  '),metaLeft:mp.l.join('  ·  '),notes:mp.notes,blocks:A.buildBlocks(songModel(s),P().simp)}}
 function pagesFor(s,n,setNote){
   const p=P(),[W,H]=PAPER[p.paper]||PAPER.letter,f=FONTS.find(f=>f.id===p.font)||FONTS[0];
-  const base={W,H,margin:36,measure:measurer(`F-${f.id}`),fmt:fmtFor(s,n),mel:melFor(s,n),showAnn:p.showAnn,showMel:p.showMel,bold:p.bold};
+  const base={W,H,margin:36,measure:measurer(`F-${f.id}`),fmt:fmtFor(s,n),mel:melFor(s,n),showAnn:p.showAnn,showMel:p.showMel,bold:p.bold,chordsOnly:p.simp==='chords'};
   const model=pdfModel(s,n,setNote);
   const L=(size,cols)=>A.layoutPages(model,Object.assign({},base,{size,cols}));
   const best=(cols,hi,lo)=>{for(let z=hi;z>=lo;z-=0.5){const pg=L(z,cols);if(pg.length===1)return {pg,z}}return null};
@@ -671,7 +678,7 @@ function renderMain(){
    <select id="tk" aria-label="Tono">${ki?keys.map((x,i)=>{const nn=semis(k,x);return `<option value="${nn}"${nn===n?' selected':''}>${x}${x===k?' (orig.)':''}</option>`}).join(''):'<option>—</option>'}</select>
    <button class="ico" id="up" aria-label="Subir medio tono">+</button></span>
    <span class="seg" id="acc">${[['auto','Auto'],['#','♯'],['b','♭']].map(([v,l])=>`<button data-v="${v}" class="${p.acc===v?'on':''}" title="Sostenidos o bemoles">${l}</button>`).join('')}</span>
-   <span class="seg" id="simp">${[['full','Completo'],['ident','Resumido'],['compact','Compacto']].map(([v,l])=>`<button data-v="${v}" class="${p.simp===v?'on':''}">${l}</button>`).join('')}</span>
+   <span class="seg" id="simp">${[['full','Completo'],['ident','Resumido'],['compact','Compacto'],['ultra','Ultra compacto'],['chords','Solo acordes']].map(([v,l])=>`<button data-v="${v}" class="${p.simp===v?'on':''}">${l}</button>`).join('')}</span>
    ${cur.id==='example'?'':`<select id="toSet" aria-label="Añadir a setlist"><option value="">＋ Añadir a setlist</option>${sets().map(x=>`<option value="${esc(x.id)}">${esc(x.name||'Setlist')}</option>`).join('')}<option value="__new">Nuevo setlist…</option></select>`}
    ${s.alts&&s.alts.length?`<select id="lgS" aria-label="Idioma">${langOpts(s,s.vl)}</select>`:''}
    <select id="styS" aria-label="Estilo">${STYLES.map(st=>`<option value="${st.id}"${P().style===st.id?' selected':''}>Estilo: ${st.name}</option>`).join('')}</select>
@@ -702,7 +709,7 @@ function renderPreview(){
   const pv=$('#pv');if(!pv||!cur||cur.t!=='song')return;const s0=getSong(cur.id),n=s0.transpose||0,s=vs(s0,s0.vl);
   if(pvMode==='screen'){
     pv.innerHTML=`<div class="paper"><div class="sheet" id="sh" ${sheetAttrs()} style="${P().fit?'':`font-size:${P().size}px;column-count:${P().cols==='2'?2:1}`}">${sheetHTML(s,n)}</div></div>`;
-    if(P().fit){const sh=$('#sh'),box=pv.firstElementChild;const run=()=>fitSheet(box,sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
+    if(P().fit){const sh=$('#sh'),box=pv.firstElementChild;const run=()=>fitSheet(box,sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}else{const sh=$('#sh'),run=()=>fixWraps(sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
   }else{
     ensureFont().then(()=>{if(!$('#pv'))return;const [W,H]=PAPER[P().paper]||PAPER.letter;const pgs=pagesFor(s,n);
       pv.innerHTML=`<div class="pages">${pgs.map(pg=>pageSVG(pg,W,H,pgs.length>1?'':'')).join('')}<div class="pinfo">${pgs.length===1?'Cabe en 1 hoja':pgs.length+' hojas'} · ${P().paper==='a4'?'A4':'Carta'} · así saldrá el PDF</div></div>`})
@@ -791,8 +798,8 @@ function renderSet(){
   const st=S.sets[cur.id],M=$('#main');
   const rows=st.items.map((it,i)=>{const s=S.songs[it.songId];if(!s)return '';const k=songKey(s),ki=A.keyInfo(k),keys=ki?(ki.minor?A.KEY_MIN:A.KEY_MAJ):[],cur2=A.trKey(k,itemN(it));
     return `<div class="srow" data-i="${i}"><span class="n">${i+1}</span><button class="t" data-a="openS">${esc(s.title)} <small>${esc(s.artist||'')}</small></button>
-    <select data-a="key" aria-label="Tono">${keys.map(x=>`<option${x===cur2?' selected':''}>${x}</option>`).join('')}</select>${s.alts&&s.alts.length?`<select data-a="lang" aria-label="Idioma">${langOpts(s,itemV(it))}</select>`:''}
-    <span class="bt"><button class="ico" data-a="up" aria-label="Subir">↑</button><button class="ico" data-a="dn" aria-label="Bajar">↓</button><button class="ico" data-a="rm" aria-label="Quitar">✕</button></span>
+    <span class="ks" style="display:flex;gap:6px;flex-wrap:wrap"><select data-a="key" aria-label="Tono">${keys.map(x=>`<option${x===cur2?' selected':''}>${x}</option>`).join('')}</select>${s.alts&&s.alts.length?`<select data-a="lang" aria-label="Idioma">${langOpts(s,itemV(it))}</select>`:''}</span>
+    <span class="bt"><button data-a="adj" class="${it.body||(it.hide&&it.hide.length)?'pri':''}" title="Quitar partes o cambiar algo solo en este set">✂ ${it.body||(it.hide&&it.hide.length)?'Ajustada':'Ajustar'}</button><button class="ico" data-a="up" aria-label="Subir">↑</button><button class="ico" data-a="dn" aria-label="Bajar">↓</button><button class="ico" data-a="rm" aria-label="Quitar">✕</button></span>
     <input class="inote" data-a="note" value="${esc(it.note||'')}" placeholder="✎ Nota para esta canción en el set (ej.: empieza solo el piano)" aria-label="Nota"></div>`}).join('');
   M.innerHTML=`<div class="tool"><button class="ico drawer" id="drw" aria-label="Biblioteca">☰</button><h1>${esc(st.name||'Setlist')}</h1><span class="svd" id="svd"></span><span class="sp"></span>
    <button id="sPdf">PDF del set</button><button class="pri" id="sPlay"${st.items.length?'':' disabled'}>▶ Atril</button></div>
@@ -813,7 +820,8 @@ function renderSet(){
     if(a==='up'&&i>0)[st.items[i-1],st.items[i]]=[st.items[i],st.items[i-1]];
     else if(a==='dn'&&i<st.items.length-1)[st.items[i+1],st.items[i]]=[st.items[i],st.items[i+1]];
     else if(a==='rm')st.items.splice(i,1);
-    else if(a==='openS'){stageOpen(st.items.map(it=>({id:it.songId,n:itemN(it),note:it.note,v:itemV(it)})),i);return}
+    else if(a==='adj'){adjDlg(st,i);return}
+    else if(a==='openS'){stageOpen(st.items.map(it=>({id:it.songId,n:itemN(it),note:it.note,v:itemV(it),ov:it})),i);return}
     else return;persist('set',st);renderSet()});
   $('.setv').addEventListener('change',e=>{const a=e.target.dataset.a;if(a!=='key'&&a!=='lang')return;const i=+e.target.closest('.srow').dataset.i;st.items[i][a]=e.target.value;persist('set',st)});
   const lib=()=>{const q=A.norm(pickQ);const inSet=new Set(st.items.map(i=>i.songId));
@@ -821,9 +829,22 @@ function renderSet(){
   lib();
   $('#sQ').oninput=e=>{pickQ=e.target.value;lib()};
   $('#sLib').onclick=e=>{const b=e.target.closest('[data-add]');if(!b)return;const sc=$('.setv').scrollTop;st.items.push({songId:b.dataset.add,key:'',lang:(S.songs[b.dataset.add]||{}).vl||''});persist('set',st);renderSet();renderList();$('.setv').scrollTop=sc;toast('Añadida al setlist')};
-  $('#sPlay').onclick=()=>stageOpen(st.items.map(it=>({id:it.songId,n:itemN(it),note:it.note,v:itemV(it)})),0);
-  $('#sPdf').onclick=()=>{const list=st.items.filter(it=>S.songs[it.songId]).map(it=>({s:vs(S.songs[it.songId],itemV(it)),n:itemN(it),note:it.note}));if(!list.length){toast('El set está vacío');return}savePDF(list,{name:st.name,date:st.date,notes:st.notes},st.name)};
+  $('#sPlay').onclick=()=>stageOpen(st.items.map(it=>({id:it.songId,n:itemN(it),note:it.note,v:itemV(it),ov:it})),0);
+  $('#sPdf').onclick=()=>{const list=st.items.filter(it=>S.songs[it.songId]).map(it=>({s:ovl(vs(S.songs[it.songId],itemV(it)),it),n:itemN(it),note:it.note}));if(!list.length){toast('El set está vacío');return}savePDF(list,{name:st.name,date:st.date,notes:st.notes},st.name)};
   $('#sDel').onclick=()=>confirmDlg(`¿Eliminar el setlist “${st.name}”? Las canciones se quedan en tu biblioteca.`,()=>{remove('set',st.id);cur=null;renderList();renderMain()});
+}
+
+function adjDlg(st,i){const it=st.items[i],s=S.songs[it.songId];if(!s)return;let hide=(it.hide||[]).slice();
+  dlg(`<h2>Ajustar “${esc(s.title||'Sin título')}” para este set</h2><p class="note">Los cambios solo valen para “${esc(st.name||'este setlist')}”. La canción de tu biblioteca no se toca.</p>
+  <h3 style="margin:.4em 0">Partes que se tocan</h3><div id="aSecs" class="lgt"></div>
+  <label class="f">Texto para este set<textarea id="aTxt" class="body" spellcheck="false" style="min-height:240px;font:14px/1.35 F-mono,ui-monospace,monospace;white-space:pre">${esc(it.body||s.body)}</textarea></label>
+  <div class="acts"><button id="aRes" style="color:#c92a2a">Volver a la original</button><span class="sp"></span><button id="aC">Cancelar</button><button class="pri" id="aOk">Guardar para este set</button></div>`);
+  const secs=()=>{const m=A.parseSong($('#aTxt').value);$('#aSecs').innerHTML=m.secs.map((x,j)=>`<button data-j="${j}" class="${hide.includes(j)?'':'on'}" title="Tocar o quitar">${hide.includes(j)?'✕ ':'✓ '}${esc((x.name||'(sin nombre)')+(x.reps>1?' x'+x.reps:''))}</button>`).join('')};
+  secs();let tt;$('#aTxt').oninput=()=>{hide=[];clearTimeout(tt);tt=setTimeout(secs,300)};
+  $('#aSecs').onclick=e=>{const b=e.target.closest('[data-j]');if(!b)return;const j=+b.dataset.j;hide=hide.includes(j)?hide.filter(x=>x!==j):hide.concat(j);secs()};
+  $('#aC').onclick=closeDlg;
+  $('#aRes').onclick=()=>{delete it.body;delete it.hide;persist('set',st);closeDlg();renderSet();toast('Vuelve a ser la canción original')};
+  $('#aOk').onclick=()=>{const t=$('#aTxt').value;if(t.trim()&&t!==s.body)it.body=t;else delete it.body;if(hide.length)it.hide=hide;else delete it.hide;persist('set',st);closeDlg();renderSet();toast(it.body||it.hide?'Guardado solo para este set':'Sin cambios: se usa la original')};
 }
 
 /* ---------- stage (atril mode) ---------- */
@@ -832,7 +853,7 @@ function stageOpen(list,i){stL=list.filter(x=>getSong(x.id));if(!stL.length)retu
 function stageRender(){const it=stL[stI],s=getSong(it.id);
   $('#stT').textContent=(stL.length>1?`${stI+1}/${stL.length} · `:'')+(s.title||'');$('#stK').textContent=A.trKey(songKey(s),it.n)||'';
   $('#stP').disabled=stI===0;$('#stN').disabled=stI===stL.length-1;
-  const B=$('#stB');B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(vs(s,it.v),it.n,it.note)}</div>`;
+  const B=$('#stB');B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(ovl(vs(s,it.v),it.ov),it.n,it.note)}</div>`;
   const run=()=>fitSheet(B,$('#stS'));run();if(stRO)stRO.disconnect();stRO=new ResizeObserver(run);stRO.observe(B);ensureFont().then(run)}
 function stageClose(){$('#stage').classList.remove('on');if(stRO)stRO.disconnect();try{document.fullscreenElement&&document.exitFullscreen().catch(()=>{})}catch(e){}}
 $('#stX').onclick=stageClose;$('#stP').onclick=()=>{if(stI>0){stI--;stageRender()}};$('#stN').onclick=()=>{if(stI<stL.length-1){stI++;stageRender()}};
