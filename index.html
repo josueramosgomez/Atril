@@ -525,8 +525,7 @@ function wrapShare(sheet){const ls=[...sheet.querySelectorAll('.ln')].filter(l=>
 // "Forzar 1 hoja": same format, smaller letters (and more columns) until it is all on one screen
 function forceFit(box,sheet){const W=box.clientWidth,H=box.clientHeight;sheet.classList.remove('paged');sheet.style.transform='';sheet.style.columnFill='balance';sheet.style.height=H+'px';
   const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;let best=null;
-  for(const c of (W>=1150?[1,2,3,4]:W>=560?[1,2,3]:[1,2,3])){sheet.style.columnCount=c;let lo=3,hi=56;sheet.style.fontSize=lo+'px';if(!fits())continue;
-    while(hi-lo>0.25){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(fits())lo=m;else hi=m}sheet.style.fontSize=lo+'px';const wr=wrapShare(sheet);
+  for(const c of (W>=1150?[1,2,3,4]:W>=560?[1,2,3]:[1,2,3])){sheet.style.columnCount=c;const lo=maxFont(sheet,fits,3,56,H);if(lo==null)continue;const wr=wrapShare(sheet);
     if(!best||(wr<=0.15&&(best.wr>0.15||lo>best.s))||(best.wr>0.15&&wr>0.15&&lo>best.s))best={c,s:lo,wr}}
   if(!best)best={c:3,s:3};sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';fixWraps(sheet);box.style.overflow='hidden';return true}
 function pickFit(draw,MIN,mode){const force=!!P().force1;
@@ -534,7 +533,12 @@ function pickFit(draw,MIN,mode){const force=!!P().force1;
   for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;if(r.ok&&r.s>=MIN)return {m,fit:true}}
   const r=draw('full');if(force){forceFit(r.box,r.sheet);return {m:'full',fit:true}}return {m:'full',fit:false}}
 // what the Atril will show on this device: format and number of pages (measured off screen)
-function atrilPlan(v,n){const st=$('#stage');if(st.classList.contains('on'))return null;const B=$('#stB');st.classList.add('on','meas');
+const planC=new Map();
+const planKey=(v,n)=>[v.id,v.body,v._simp||'',JSON.stringify(v._hide||[]),n,P().simp,!!P().force1,P().style,P().font,P().acc,P().showAnn,P().showMel,innerWidth,innerHeight,fontReady()].join('\u0001');
+function atrilPlan(v,n){const st=$('#stage');if(st.classList.contains('on'))return null;
+  const key=planKey(v,n);
+  if(planC.has(key))return planC.get(key);if(planC.size>60)planC.clear();const res=atrilPlan0(v,n);if(res&&fontReady())planC.set(key,res);return res}
+function atrilPlan0(v,n){const st=$('#stage');const B=$('#stB');st.classList.add('on','meas');
   try{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(v,n)}</div>`;
     const draw=m=>{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(Object.assign({},v,{_simp:m}),n)}</div>`;return fitSheet(B,$('#stS'),true)};
     const MIN=Math.min(16,Math.max(13,B.clientWidth/60));const f=pickFit(draw,MIN,rawMode(v));if(!f)return null;
@@ -610,16 +614,21 @@ function fixWraps(sheet){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.
   sheet.querySelectorAll('.ln').forEach(ln=>{const gs=[...ln.children].filter(x=>x.classList.contains('g'));if(gs.length<2)return;
     const rows=new Map();gs.forEach(g=>{const t=Math.round(g.offsetTop);if(!rows.has(t))rows.set(t,[]);rows.get(t).push(g)});if(rows.size<2)return;
     for(const r of rows.values())if(!r.some(g=>g.querySelector('.c:not(.e)')))r.forEach(g=>g.classList.add('nc'))})}
+// largest font size (between lo and hi) at which fits() is true. Starts from a guess measured at one size, so it needs few layouts
+function maxFont(sheet,fits,lo,hi,H){sheet.style.height='auto';sheet.style.fontSize='20px';const h=sheet.scrollHeight;sheet.style.height=H+'px';
+  let g=Math.max(lo,Math.min(hi,h?20*H/h:lo));const at=v=>{sheet.style.fontSize=v+'px';return fits()};
+  if(at(g)){lo=g;for(;;){const u=Math.min(hi,lo*1.25);if(u<=lo+0.01)return lo;if(at(u))lo=u;else{hi=u;break}}}
+  else{hi=g;for(;;){const d=Math.max(lo,hi*0.8);if(d<=lo+0.01){if(!at(lo))return null;break}if(at(d)){lo=d;break}hi=d}}
+  while(hi-lo>Math.max(0.4,lo*0.03)){const m=(lo+hi)/2;if(at(m))lo=m;else hi=m}sheet.style.fontSize=lo+'px';return lo}
 function fitSheet(box,sheet,strict){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.remove('nc'));sheet.classList.remove('paged');sheet.style.columnFill='balance';if(strict)sheet.style.transform=''
   const H=box.clientHeight,W=box.clientWidth;if(!H||!W)return null;
   sheet.style.height=H+'px';
   const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;
   const tryC=strict?(W>=1150?[1,2,3]:W>=560?[1,2,3]:[1,2]):P().cols==='auto'?(W>=1150?[1,2,3]:W>=640?[1,2]:[1]):[+P().cols];
   let best=null;const L0=strict?7:9;
-  for(const c of tryC){sheet.style.columnCount=c;let lo=L0,hi=56;
-    sheet.style.fontSize=lo+'px';if(!fits()){if(!best||best.over)best={c,s:lo,over:1};continue}
-    while(hi-lo>0.5){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(fits())lo=m;else hi=m}
-    if(!best||lo>best.s*(c>1?1.12:1))best={c,s:lo}}
+  for(const c of tryC){sheet.style.columnCount=c;const lo=maxFont(sheet,fits,L0,56,H);
+    if(lo==null){if(!best||best.over)best={c,s:L0,over:1};continue}
+    if(!best||best.over||lo>best.s*(c>1?1.12:1))best={c,s:lo}}
   sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';
   if(strict&&best.over)return {s:best.s,ok:false,box,sheet};
   if(strict){fixWraps(sheet);const ok=fits();box.style.overflow=ok?'hidden':'auto';if(!ok)sheet.style.height='auto';return {s:best.s,ok,box,sheet}}
@@ -712,7 +721,11 @@ async function savePDF(list,setInfo,name){
     await saveFile((name||'canciones').replace(/[\\/:*?"<>|]+/g,'')+'.pdf',blob);toast('PDF listo')}
   catch(e){toast(e&&e.code==='declined'?'Descarga cancelada':'No se pudo crear el PDF: '+(e.message||e.code||e))}
 }
-async function ensureFont(){const f='F-'+P().font;try{await Promise.all([document.fonts.load(`400 20px ${f}`),document.fonts.load(`700 20px ${f}`)])}catch(e){}}
+let fontOK='';
+async function ensureFont(){const f='F-'+P().font;if(fontOK===f)return;try{await Promise.all([document.fonts.load(`400 20px ${f}`),document.fonts.load(`700 20px ${f}`)])}catch(e){}fontOK=f}
+const fontReady=()=>fontOK==='F-'+P().font;
+// run a layout now, again when the size really changes, and once more when the font arrives
+function layoutLoop(el,run){let last='';const go=force=>{const k=el.clientWidth+'x'+el.clientHeight;if(!force&&k===last)return;last=k;run()};go(true);const o=new ResizeObserver(()=>go(false));o.observe(el);if(!fontReady())ensureFont().then(()=>go(true));return o}
 function fmtDate(d){try{const [y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}catch(e){return d}}
 
 async function saveFile(filename,data){
@@ -816,7 +829,7 @@ function renderPreview(){
       const run=()=>{sh.style.transform='';const MIN=Math.min(15,Math.max(12,box.clientWidth/60));pg.n=1;const ap=atrilPlan(s,n);
         const f=pickFit(m=>{sh.innerHTML=sheetHTML(Object.assign({},s,{_simp:m}),n);return fitSheet(box,sh,true)},MIN,auto?(ap?ap.m:'auto'):modeOf(s));if(!f)return;
         if(!f.fit){const q=paginate(box,sh,MIN);pg.n=q.n;pg.step=q.step}show();if(ap)denShow(ap.m,ap.n)};
-      run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}else{const sh=$('#sh'),run=()=>fixWraps(sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
+      ro=layoutLoop(pv,run)}else{const sh=$('#sh'),run=()=>fixWraps(sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
   }else{
     ensureFont().then(()=>{if(!$('#pv'))return;const [W,H]=PAPER[P().paper]||PAPER.letter;const pgs=pagesFor(s,n);
       pv.innerHTML=`<div class="pages">${pgs.map(pg=>pageSVG(pg,W,H,pgs.length>1?'':'')).join('')}<div class="pinfo">${pgs.length===1?'Cabe en 1 hoja':pgs.length+' hojas'} · ${P().paper==='a4'?'A4':'Carta'} · así saldrá el PDF</div></div>`})
@@ -1012,8 +1025,8 @@ function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;let c=W>=1
   sheet.style.columnCount=c;sheet.style.columnFill='auto';B.style.overflow='hidden';sheet.classList.add('paged');
   const cs=getComputedStyle(sheet);const gap=()=>parseFloat(cs.columnGap)||0,cw=()=>W-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
   const pages=()=>Math.max(1,Math.ceil((sheet.scrollWidth-parseFloat(cs.paddingLeft)+gap()-1)/(cw()+gap())));
-  sheet.style.fontSize=MIN+'px';fixWraps(sheet);const n0=pages();let lo=MIN,hi=40;
-  while(hi-lo>0.5){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(pages()<=n0)lo=m;else hi=m}
+  sheet.style.fontSize=MIN+'px';fixWraps(sheet);const n0=pages();let lo=MIN,hi=Math.min(40,MIN*2);
+  while(hi-lo>Math.max(0.4,lo*0.03)){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(pages()<=n0)lo=m;else hi=m}
   sheet.style.fontSize=lo+'px';fixWraps(sheet);return {n:pages(),step:cw()+gap()}}
 function stageRender(keepPg){const it=stL[stI],s=getSong(it.id);
   stTitle(s);$('#stK').textContent=A.trKey(songKey(s),it.n)||'';
@@ -1027,10 +1040,10 @@ function stageRender(keepPg){const it=stL[stI],s=getSong(it.id);
     $('#stPg').textContent=`Página ${stPg.i+1} de ${stPg.n}`;$('#stPg').classList.toggle('on',stPg.n>1);$('#stP').disabled=stI===0&&stPg.i===0;$('#stN').disabled=stI===stL.length-1&&stPg.i>=stPg.n-1};
   stSetPg=setPg;if(!keepPg)stPg={i:0,n:1,step:0};
   const auto=rawMode(v)==='auto';stAuto='';
-  const run=()=>{stPg.n=1;const f=pickFit(draw,MIN,auto?'auto':order[m0]);if(!f)return;stAuto=auto&&f.m!=='full'?MODE_NAME(f.m):'';
+  const run=()=>{stPg.n=1;const pc=auto?planC.get(planKey(v,it.n)):null;const f=pickFit(draw,MIN,pc?pc.m:auto?'auto':order[m0]);if(!f)return;stAuto=auto&&f.m!=='full'?MODE_NAME(f.m):'';
     if(f.fit){setPg();return}
     const pg=paginate(B,$('#stS'),MIN);stPg.n=pg.n;stPg.step=pg.step;setPg()};
-  run();if(stRO)stRO.disconnect();stRO=new ResizeObserver(run);stRO.observe(B);ensureFont().then(run)}
+  if(stRO)stRO.disconnect();stRO=layoutLoop(B,run)}
 function stageClose(){$('#stage').classList.remove('on');wake(false);if(stRO)stRO.disconnect();try{document.fullscreenElement&&document.exitFullscreen().catch(()=>{})}catch(e){}}
 $('#stX').onclick=stageClose;$('#stP').onclick=()=>{if(stPg.i>0){stPg.i--;stSetPg();return}if(stI>0){stI--;stageRender()}};$('#stN').onclick=()=>{if(stPg.i<stPg.n-1){stPg.i++;stSetPg();return}if(stI<stL.length-1){stI++;stageRender()}};let stPg={i:0,n:1,step:0},stSetPg=()=>{};
 $('#stUp').onclick=()=>{stL[stI].n=((stL[stI].n+1+5)%12+12)%12-5;stageRender()};$('#stDn').onclick=()=>{stL[stI].n=((stL[stI].n-1+5)%12+12)%12-5;stageRender()};
