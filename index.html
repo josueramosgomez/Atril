@@ -219,6 +219,7 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .card h3{margin:0;font-size:16px}
 .stage{position:fixed;inset:0;z-index:30;background:var(--pb);color:var(--pi);display:none;flex-direction:column}
 .stage.on{display:flex}
+.stage.meas{visibility:hidden;pointer-events:none}
 .stbar{display:flex;align-items:center;gap:8px;padding:6px 10px;font-size:14px;opacity:.9}
 .stbar button{background:transparent;border-color:color-mix(in srgb,var(--pi) 25%,transparent);color:var(--pi)}
 .stbar .ttl{flex:1;text-align:center;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -518,11 +519,27 @@ function modeOf(s){const m=rawMode(s);return m==='auto'?'full':m}
 // Auto: the most complete format that fits on one screen at a readable size
 const AUTO_ORDER=['full','ident','compact','ultra'];
 // draw(m) renders the song in format m and fits it (returns fitSheet's answer). Returns the format used and whether it is on one screen
+// share of lyric lines that break onto a second row (musicians read badly broken lines)
+function wrapShare(sheet){const ls=[...sheet.querySelectorAll('.ln')].filter(l=>l.querySelector('.g'));if(!ls.length)return 0;let w=0;
+  for(const l of ls){const gs=l.querySelectorAll('.g');if(gs.length>1&&Math.abs(gs[gs.length-1].offsetTop-gs[0].offsetTop)>2)w++}return w/ls.length}
+// "Forzar 1 hoja": same format, smaller letters (and more columns) until it is all on one screen
+function forceFit(box,sheet){const W=box.clientWidth,H=box.clientHeight;sheet.classList.remove('paged');sheet.style.transform='';sheet.style.columnFill='balance';sheet.style.height=H+'px';
+  const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;let best=null;
+  for(const c of (W>=1150?[1,2,3,4]:W>=560?[1,2,3]:[1,2,3])){sheet.style.columnCount=c;let lo=3,hi=56;sheet.style.fontSize=lo+'px';if(!fits())continue;
+    while(hi-lo>0.25){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(fits())lo=m;else hi=m}sheet.style.fontSize=lo+'px';const wr=wrapShare(sheet);
+    if(!best||(wr<=0.15&&(best.wr>0.15||lo>best.s))||(best.wr>0.15&&wr>0.15&&lo>best.s))best={c,s:lo,wr}}
+  if(!best)best={c:3,s:3};sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';fixWraps(sheet);box.style.overflow='hidden';return true}
 function pickFit(draw,MIN,mode){const force=!!P().force1;
-  if(mode!=='auto'){const r=draw(mode);if(!r)return null;return {m:mode,fit:r.ok&&(r.s>=MIN||force)}}
-  let bestF=null;for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;if(r.ok&&r.s>=MIN)return {m,fit:true};if(r.ok&&(!bestF||r.s>bestF.s))bestF={m,s:r.s}}
-  if(force&&bestF){draw(bestF.m);return {m:bestF.m,fit:true}}
-  draw('full');return {m:'full',fit:false}}
+  if(mode!=='auto'){const r=draw(mode);if(!r)return null;if(r.ok&&r.s>=MIN)return {m:mode,fit:true};if(force){forceFit(r.box,r.sheet);return {m:mode,fit:true}}return {m:mode,fit:false}}
+  for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;if(r.ok&&r.s>=MIN)return {m,fit:true}}
+  const r=draw('full');if(force){forceFit(r.box,r.sheet);return {m:'full',fit:true}}return {m:'full',fit:false}}
+// what the Atril will show on this device: format and number of pages (measured off screen)
+function atrilPlan(v,n){const st=$('#stage');if(st.classList.contains('on'))return null;const B=$('#stB');st.classList.add('on','meas');
+  try{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(v,n)}</div>`;
+    const draw=m=>{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(Object.assign({},v,{_simp:m}),n)}</div>`;return fitSheet(B,$('#stS'),true)};
+    const MIN=Math.min(16,Math.max(13,B.clientWidth/60));const f=pickFit(draw,MIN,rawMode(v));if(!f)return null;
+    const pg=f.fit?1:paginate(B,$('#stS'),MIN).n;return {m:f.m,n:pg}}
+  finally{B.innerHTML='';st.classList.remove('on','meas')}}
 const DENS=['full','ident','compact','ultra','chords'];
 function denShow(m,n){const L=$('#dLbl'),R=$('#dR'),G=$('#dPg');if(!L)return;const auto=P().simp==='auto';L.textContent=auto?'Auto · '+MODE_NAME(m):MODE_NAME(m);R.value=Math.max(0,DENS.indexOf(m));G.textContent=n>1?n+' hojas':'1 hoja';G.classList.toggle('two',n>1)}
 const MODE_NAME=m=>(MODES.find(x=>x[0]===m)||['',''])[1];
@@ -604,8 +621,8 @@ function fitSheet(box,sheet,strict){sheet.querySelectorAll('.g.nc').forEach(g=>g
     while(hi-lo>0.5){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(fits())lo=m;else hi=m}
     if(!best||lo>best.s*(c>1?1.12:1))best={c,s:lo}}
   sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';
-  if(strict&&best.over)return {s:best.s,ok:false};
-  if(strict){fixWraps(sheet);const ok=fits();box.style.overflow=ok?'hidden':'auto';if(!ok)sheet.style.height='auto';return {s:best.s,ok}}
+  if(strict&&best.over)return {s:best.s,ok:false,box,sheet};
+  if(strict){fixWraps(sheet);const ok=fits();box.style.overflow=ok?'hidden':'auto';if(!ok)sheet.style.height='auto';return {s:best.s,ok,box,sheet}}
   if(best.s<14){sheet.style.columnCount=W>=900?2:1;sheet.style.fontSize=Math.min(18,Math.max(15,W/40))+'px';sheet.style.height='auto';sheet.style.columnFill='balance';box.style.overflow='auto';fixWraps(sheet);return}
   fixWraps(sheet);
   if(!fits()){sheet.style.height='auto';box.style.overflow='auto'}else box.style.overflow='hidden';
@@ -796,9 +813,9 @@ function renderPreview(){
       $('#pvP').onclick=()=>{pg.i--;show()};$('#pvX').onclick=()=>{pg.i++;show()};
       // same rule as the Atril: one screen if it is readable, otherwise pages, never scrolling
       const auto=rawMode(s)==='auto';
-      const run=()=>{sh.style.transform='';const MIN=Math.min(15,Math.max(12,box.clientWidth/60));pg.n=1;
-        const f=pickFit(m=>{sh.innerHTML=sheetHTML(Object.assign({},s,{_simp:m}),n);return fitSheet(box,sh,true)},MIN,auto?'auto':modeOf(s));if(!f)return;
-        if(!f.fit){const q=paginate(box,sh,MIN);pg.n=q.n;pg.step=q.step}show();denShow(f.m,pg.n)};
+      const run=()=>{sh.style.transform='';const MIN=Math.min(15,Math.max(12,box.clientWidth/60));pg.n=1;const ap=atrilPlan(s,n);
+        const f=pickFit(m=>{sh.innerHTML=sheetHTML(Object.assign({},s,{_simp:m}),n);return fitSheet(box,sh,true)},MIN,auto?(ap?ap.m:'auto'):modeOf(s));if(!f)return;
+        if(!f.fit){const q=paginate(box,sh,MIN);pg.n=q.n;pg.step=q.step}show();if(ap)denShow(ap.m,ap.n)};
       run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}else{const sh=$('#sh'),run=()=>fixWraps(sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
   }else{
     ensureFont().then(()=>{if(!$('#pv'))return;const [W,H]=PAPER[P().paper]||PAPER.letter;const pgs=pagesFor(s,n);
@@ -988,8 +1005,11 @@ let wakeL=null;function wake(on){try{if(on&&navigator.wakeLock&&!wakeL)navigator
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#stage').classList.contains('on'))wake(true)});
 function stageOpen(list,i){stL=list.filter(x=>getSong(x.id));if(!stL.length)return;stI=i;$('#stage').classList.add('on');wake(true);try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}stageRender()}
 // song too long for one screen: pages side by side, like the PDF, turned with the buttons
-function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;const c=W>=1150?3:W>=560?2:1;
-  sheet.style.height=H+'px';sheet.style.columnCount=c;sheet.style.columnFill='auto';B.style.overflow='hidden';sheet.classList.add('paged');
+function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;let c=W>=1150?3:W>=560?2:1;
+  sheet.style.height=H+'px';sheet.style.columnFill='auto';sheet.classList.add('paged');
+  {const cs0=getComputedStyle(sheet);const pgs=k=>{sheet.style.columnCount=k;sheet.style.fontSize=MIN+'px';fixWraps(sheet);const g=parseFloat(cs0.columnGap)||0,w=W-parseFloat(cs0.paddingLeft)-parseFloat(cs0.paddingRight);return Math.ceil((sheet.scrollWidth-parseFloat(cs0.paddingLeft)+g-1)/(w+g))};
+    const p1=pgs(c),p2=pgs(c+1);if(p2<p1&&(W/(c+1))>=170&&wrapShare(sheet)<=0.15)c=c+1}
+  sheet.style.columnCount=c;sheet.style.columnFill='auto';B.style.overflow='hidden';sheet.classList.add('paged');
   const cs=getComputedStyle(sheet);const gap=()=>parseFloat(cs.columnGap)||0,cw=()=>W-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
   const pages=()=>Math.max(1,Math.ceil((sheet.scrollWidth-parseFloat(cs.paddingLeft)+gap()-1)/(cw()+gap())));
   sheet.style.fontSize=MIN+'px';fixWraps(sheet);const n0=pages();let lo=MIN,hi=40;
