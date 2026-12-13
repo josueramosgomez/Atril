@@ -552,7 +552,9 @@ function findLast(s){for(let i=s.items.length-1;i>=0;i--){const it=s.items[i];if
 
 /* ---------- segments for chord-over-lyric rendering ---------- */
 function segs(item,fmt){
-  const t=item.t||'',tk=item.cl.tk;const raw=[];
+  // lyric indented under its first chord: drop the indent and pull the chords left with it, so the chord stays above the first word
+  let t=item.t||'',tk=item.cl.tk;const raw=[];const ld=(t.match(/^\s*/)||[''])[0].length;
+  if(ld&&t.trim()){t=t.slice(ld);let pc=-1;tk=tk.map(k=>{let c=Math.max(0,k.col-ld);if(c<=pc)c=pc+1;pc=c+(c<ld?0:0);return Object.assign({},k,{col:c})})}
   if(tk.length&&tk[0].col>0)raw.push({c:null,t:t.slice(0,tk[0].col)});
   tk.forEach((k,i)=>{const end=i+1<tk.length?tk[i+1].col:Infinity;raw.push({c:k.c?fmt(k.c):k.t,sym:!k.c,t:t.slice(k.col,end)})});
   // split long texts into word pieces so lines can wrap
