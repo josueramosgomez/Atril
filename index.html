@@ -96,7 +96,8 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .pv{overflow:auto;padding:18px;min-height:0;position:relative}
 .pv.fit{overflow:hidden}
 .paper{background:var(--pb);color:var(--pi);border-radius:6px;box-shadow:0 1px 2px #0002,0 6px 24px #0001;margin:0 auto;max-width:1100px}
-.pv.fit .paper{height:100%}
+.pv.fit .paper{height:100%;overflow:hidden;position:relative}.pv.fit .paper .sheet{transition:transform .25s ease}
+.pvnav{position:absolute;right:28px;bottom:26px;display:none;align-items:center;gap:2px;z-index:2}.pvnav.on{display:flex}.pvnav button{background:#16a34a;color:#fff;border:0;font-size:22px;font-weight:800;min-width:46px;height:38px;box-shadow:0 2px 8px #16a34a66}.pvnav button:first-child{border-radius:10px 0 0 10px}.pvnav button:last-child{border-radius:0 10px 10px 0}.pvnav button:disabled{opacity:.35}.pvnav span{background:#16a34a;color:#fff;font-weight:700;font-size:13px;height:38px;display:flex;align-items:center;padding:0 8px}
 .sheet{padding:clamp(16px,2.6vw,34px);font-family:var(--sf);line-height:1.2;column-gap:2.4em;column-fill:auto}
 .pv:not(.fit) .sheet{column-fill:balance}
 .sh-h{column-span:all;margin-bottom:.9em;border-bottom:1px solid color-mix(in srgb,var(--pi) 18%,transparent);padding-bottom:.45em}
@@ -106,7 +107,7 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .sh-h .mr span+span::before{content:" · ";font-weight:400;opacity:.5}
 .sh-h .ml,.sh-h .nt{font-size:.85em;opacity:.75;margin-top:.15em}
 .sh-h .nt{opacity:.9;font-style:italic}
-.sec{break-inside:avoid;margin:0 0 .85em}.rg{border-left:.18em solid var(--cc);padding-left:.45em;margin-left:-.1em;break-inside:avoid}.sec.long{break-inside:auto}.sec h3{break-after:avoid}.sheet .ln{break-inside:avoid}
+.sec{break-inside:avoid;margin:0 0 .85em}.rg{border-left:.18em solid var(--cc);padding-left:.45em;margin-left:-.1em;break-inside:avoid}.sec.long,.sheet.paged .sec{break-inside:auto}.sec h3{break-after:avoid}.sheet .ln{break-inside:avoid}
 .sec h3{font-size:1em;margin:0 0 .25em;color:var(--hc);font-weight:700;display:flex;flex-wrap:wrap;gap:.1em .6em;align-items:baseline}
 .sec h3 em{font-weight:400;font-style:normal;font-size:.85em;opacity:.7}
 .sheet:not([data-hk]) .sec.ref h3 span,.sheet[data-hk=plain] .sec.ref h3 span{border:1.5px solid color-mix(in srgb,var(--hc) 55%,transparent);border-radius:.35em;padding:.05em .45em}
@@ -560,7 +561,7 @@ function fixWraps(sheet){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.
   sheet.querySelectorAll('.ln').forEach(ln=>{const gs=[...ln.children].filter(x=>x.classList.contains('g'));if(gs.length<2)return;
     const rows=new Map();gs.forEach(g=>{const t=Math.round(g.offsetTop);if(!rows.has(t))rows.set(t,[]);rows.get(t).push(g)});if(rows.size<2)return;
     for(const r of rows.values())if(!r.some(g=>g.querySelector('.c:not(.e)')))r.forEach(g=>g.classList.add('nc'))})}
-function fitSheet(box,sheet,strict){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.remove('nc'));sheet.style.columnFill='balance';if(strict)sheet.style.transform=''
+function fitSheet(box,sheet,strict){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.remove('nc'));sheet.classList.remove('paged');sheet.style.columnFill='balance';if(strict)sheet.style.transform=''
   const H=box.clientHeight,W=box.clientWidth;if(!H||!W)return null;
   sheet.style.height=H+'px';
   const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;
@@ -672,7 +673,16 @@ async function saveFile(filename,data){
   const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
 }
 /* ---------- sidebar ---------- */
-function renderList(){
+function splitLangs(){let n=0;
+  for(const s of Object.values(S.songs)){if(!s.alts||!s.alts.length)continue;const main=s.lang||'ES';
+    for(const a of s.alts){const own=A.parseSong(a.body).secs.some(x=>x.sig.length);const body=own?a.body:adopt(s,a).body;
+      const ns={id:uid('s'),title:a.title||(s.aka&&!a.title?s.aka:'')||((s.title||'Sin título')+' ('+a.lang+')'),artist:s.artist||'',key:own?(A.detectKey(A.parseSong(body))||''):songKey(s),bpm:s.bpm||'',time:s.time||'',singer:s.singer||'',notes:s.notes||'',transpose:own?0:(s.transpose||0),body,lang:a.lang};
+      S.songs[ns.id]=ns;persist('song',ns);n++;
+      for(const st of Object.values(S.sets)){let ch=false;st.items.forEach(it=>{if(it.songId===s.id&&it.lang&&it.lang.split('|')[0]===a.lang){it.songId=ns.id;ch=true}});if(ch)persist('set',st)}}
+    for(const st of Object.values(S.sets)){let ch=false;st.items.forEach(it=>{if(it.lang){delete it.lang;ch=true}});if(ch)persist('set',st)}
+    s.lang=main;delete s.alts;delete s.vl;delete s.aka;persist('song',s)}
+  if(n)toast(`Separé ${n} versión${n>1?'es':''} en otro idioma como canciones independientes`,5000)}
+function renderList(){splitLangs();
   $('#tSongs').classList.toggle('on',tab==='songs');$('#tSets').classList.toggle('on',tab==='sets');
   const q=A.norm($('#q').value),L=$('#list');
   if(tab==='songs'){let ss=songs().filter(s=>!q||searchText(s).includes(q));
@@ -713,7 +723,6 @@ function renderMain(){
    <select id="simpS" class="nar" aria-label="Formato">${MODES.map(([v,l])=>`<option value="${v}"${p.simp===v?' selected':''}>${l}</option>`).join('')}</select>
    <span class="seg wid" id="simp">${[['full','Completo'],['ident','Resumido'],['compact','Compacto'],['ultra','Ultra compacto'],['chords','Solo acordes']].map(([v,l])=>`<button data-v="${v}" class="${p.simp===v?'on':''}">${l}</button>`).join('')}</span>
    ${cur.id==='example'?'':`<select id="toSet" aria-label="Añadir a setlist"><option value="">＋ Añadir a setlist</option>${sets().map(x=>`<option value="${esc(x.id)}">${esc(x.name||'Setlist')}</option>`).join('')}<option value="__new">Nuevo setlist…</option></select>`}
-   ${s.alts&&s.alts.length?`<select id="lgS" aria-label="Idioma">${langOpts(s,s.vl)}</select>`:''}
    <select id="styS" aria-label="Estilo">${STYLES.map(st=>`<option value="${st.id}"${P().style===st.id?' selected':''}>Estilo: ${st.name}</option>`).join('')}</select>
    <span class="sp"></span>
    <span class="seg" id="pvm"><button data-v="screen" class="${pvMode==='screen'?'on':''}">Pantalla</button><button data-v="page" class="${pvMode==='page'?'on':''}">Hoja PDF</button></span>
@@ -744,7 +753,14 @@ function renderPreview(){
   const pv=$('#pv');if(!pv||!cur||cur.t!=='song')return;const s0=getSong(cur.id),n=s0.transpose||0,s=vs(s0,s0.vl);
   if(pvMode==='screen'){
     pv.innerHTML=`<div class="paper"><div class="sheet" id="sh" ${sheetAttrs()} style="${P().fit?'':`font-size:${P().size}px;column-count:${P().cols==='2'?2:1}`}">${sheetHTML(s,n)}</div></div>`;
-    if(P().fit){const sh=$('#sh'),box=pv.firstElementChild;const run=()=>fitSheet(box,sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}else{const sh=$('#sh'),run=()=>fixWraps(sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
+    if(P().fit){const sh=$('#sh'),box=pv.firstElementChild;const pg={i:0,n:1,step:0};
+      pv.insertAdjacentHTML('beforeend','<div class="pvnav" id="pvN"><button id="pvP" aria-label="Página anterior">‹</button><span id="pvI"></span><button id="pvX" aria-label="Página siguiente">›</button></div>');
+      const show=()=>{pg.i=Math.max(0,Math.min(pg.i,pg.n-1));sh.style.transform=pg.n>1?`translateX(${-pg.i*pg.step}px)`:'';$('#pvN').classList.toggle('on',pg.n>1);$('#pvI').textContent=`${pg.i+1}/${pg.n}`;$('#pvP').disabled=pg.i===0;$('#pvX').disabled=pg.i>=pg.n-1};
+      $('#pvP').onclick=()=>{pg.i--;show()};$('#pvX').onclick=()=>{pg.i++;show()};
+      // same rule as the Atril: one screen if it is readable, otherwise pages, never scrolling
+      const run=()=>{sh.style.transform='';const r=fitSheet(box,sh,true);if(!r)return;const MIN=Math.min(15,Math.max(12,box.clientWidth/60));pg.n=1;
+        if(!(r.ok&&r.s>=MIN)){const q=paginate(box,sh,MIN);pg.n=q.n;pg.step=q.step}show()};
+      run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}else{const sh=$('#sh'),run=()=>fixWraps(sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
   }else{
     ensureFont().then(()=>{if(!$('#pv'))return;const [W,H]=PAPER[P().paper]||PAPER.letter;const pgs=pagesFor(s,n);
       pv.innerHTML=`<div class="pages">${pgs.map(pg=>pageSVG(pg,W,H,pgs.length>1?'':'')).join('')}<div class="pinfo">${pgs.length===1?'Cabe en 1 hoja':pgs.length+' hojas'} · ${P().paper==='a4'?'A4':'Carta'} · así saldrá el PDF</div></div>`})
@@ -756,25 +772,22 @@ function delSong(s){const n=Object.values(S.sets).filter(st=>st.items.some(i=>i.
     for(const st of Object.values(S.sets)){const l=st.items.length;st.items=st.items.filter(i=>i.songId!==s.id);if(st.items.length!==l)persist('set',st)}
     remove('song',s.id);cur=null;renderList();renderMain();toast('Canción eliminada')})}
 function editorHTML(s){if(edFor!==s.id||!langs(s).includes(edL)){edFor=s.id;edL=langs(s)[0]}const L=langs(s),isAlt=edL!==L[0];return `<div class="editor">
-  <div class="row"><label class="f">Título<input id="eT" value="${esc(s.title)}"></label><label class="f">${s.alts&&s.alts.length?'Título en '+esc(s.alts[0].lang):'Título en otro idioma'}<input id="eT2" value="${esc(s.alts&&s.alts.length?(s.alts[0].title||''):(s.aka||''))}" placeholder="Para buscarla también así"></label></div>
+  <div class="row"><label class="f">Título<input id="eT" value="${esc(s.title)}"></label></div>
   <div class="row"><label class="f">Artista<input id="eA" value="${esc(s.artist||'')}"></label><label class="f">Tono original<input id="eK" value="${esc(s.key||'')}" placeholder="${esc(A.detectKey(A.parseSong(s.body))||'—')}"></label>
   <label class="f">BPM<input id="eB" inputmode="numeric" value="${esc(s.bpm||'')}"></label><label class="f">Compás<input id="eC" value="${esc(s.time||'')}" placeholder="4/4"></label></div>
   <div class="row"><label class="f">Quién canta<input id="eS" value="${esc(s.singer||'')}"></label></div>
   <label class="f">Notas para la banda<textarea id="eN" rows="2">${esc(s.notes||'')}</textarea></label>
-  <div class="lgt"><span class="hint" style="margin:0">Idiomas:</span>${L.map(l=>`<button data-l="${esc(l)}" class="${l===edL?'on':''}">${esc(l)}</button>`).join('')}<button id="eLAdd">＋ Otro idioma</button><button id="eMrg" title="Junta esta canción con su versión en otro idioma que ya tienes en la biblioteca">🔀 Fusionar con otra canción</button></div>
-  <label class="f">Letra y acordes · ${esc(edL)}<textarea id="eBody" class="body" spellcheck="false">${esc(rawOf(s,edL))}</textarea></label>
-  ${isAlt?`<div class="hint" style="margin:0">Los acordes salen siempre de la versión ${esc(L[0])}: aquí solo cuenta dónde los colocas. Si pegaste solo la letra, se colocan de forma aproximada.</div><div id="eIss"></div>`:''}
-  <div class="lgt"><label class="hint" style="margin:0">Código de este idioma <input id="eL" value="${esc(edL)}" maxlength="5"></label>${isAlt?'<button id="eLDel" style="color:#c92a2a">Quitar este idioma</button>':''}</div>
+  <label class="f">Letra y acordes<textarea id="eBody" class="body" spellcheck="false">${esc(rawOf(s,edL))}</textarea></label>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="eAnn">✎ Añadir anotación</button><button id="eMel">♪ Añadir melodía</button></div>
   <div class="hint">Acordes en la línea de encima de la letra. Secciones en su propia línea (VERSO, CORO, PUENTE…). Escribe solo el nombre de una sección para repetirla, y añade x2 para indicar repeticiones. Una línea que empieza por <b>//</b> es una anotación; una línea de notas en minúscula (ccdddeeef) o que empieza por <b>♪</b> es una melodía y se transporta con la canción.</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="eClean" class="pri">✨ Mejorar formato</button><button id="eDel" style="color:#c92a2a">Eliminar canción</button>${window.innerWidth<=1100?'<button id="ePv" class="pri">Ver hoja</button>':''}</div></div>`}
 function bindEditor(s){
-  let t;const upd=()=>{s.title=$('#eT').value;{const v=$('#eT2').value;if(s.alts&&s.alts.length)s.alts[0].title=v;else s.aka=v}s.artist=$('#eA').value;s.key=$('#eK').value.trim();s.bpm=$('#eB').value.trim();s.time=$('#eC').value.trim();s.singer=$('#eS').value;s.notes=$('#eN').value;if(edL===langs(s)[0])s.body=$('#eBody').value;else{const a=s.alts.find(a=>a.lang===edL);if(a)a.body=$('#eBody').value}
+  let t;const upd=()=>{s.title=$('#eT').value;s.artist=$('#eA').value;s.key=$('#eK').value.trim();s.bpm=$('#eB').value.trim();s.time=$('#eC').value.trim();s.singer=$('#eS').value;s.notes=$('#eN').value;if(edL===langs(s)[0])s.body=$('#eBody').value;else{const a=s.alts.find(a=>a.lang===edL);if(a)a.body=$('#eBody').value}
     persist('song',s);clearTimeout(t);t=setTimeout(()=>{renderPreview();renderList();$('.tool h1').textContent=s.title||'Sin título'},180)};
-  ['#eT','#eT2','#eA','#eK','#eB','#eC','#eS','#eN','#eBody'].forEach(id=>$(id).addEventListener('input',upd));
+  ['#eT','#eA','#eK','#eB','#eC','#eS','#eN','#eBody'].forEach(id=>$(id).addEventListener('input',upd));
   const ins=(pre)=>{const ta=$('#eBody'),v=ta.value,p0=ta.selectionStart;const le=v.indexOf('\n',p0);const at=le<0?v.length:le;const txt='\n'+pre;ta.value=v.slice(0,at)+txt+v.slice(at);ta.focus();ta.selectionStart=ta.selectionEnd=at+txt.length;upd()};
-  $('.editor .lgt').onclick=e=>{const b=e.target.closest('[data-l]');if(b){edL=b.dataset.l;renderMain()}};
-  $('#eLAdd').onclick=()=>addLangDlg(s);$('#eMrg').onclick=()=>mergeDlg(s);
+  if($('.editor .lgt'))$('.editor .lgt').onclick=e=>{const b=e.target.closest('[data-l]');if(b){edL=b.dataset.l;renderMain()}};
+  
   const iss=()=>{const box=$('#eIss');if(!box)return;const a=s.alts.find(a=>a.lang===edL);if(!a){box.innerHTML='';return}const r=adopt(s,a);
     const cnt=r.issues.filter(i=>i.kind==='count'),apx=r.issues.filter(i=>i.kind==='approx');
     box.innerHTML=(cnt.length?`<div class="iss"><b>⚠ Revisa ${cnt.length} línea(s):</b> tienen distinto número de acordes que en ${esc(langs(s)[0])}, así que se dejan los acordes que pegaste.<ul>${cnt.map(i=>`<li>${esc((i.sec||'')+' · '+i.text)}</li>`).join('')}</ul></div>`:'')+
@@ -783,7 +796,7 @@ function bindEditor(s){
       `<button id="eFix">Colocar acordes en el texto</button>`;
     $('#eFix').onclick=()=>{a.body=r.body;$('#eBody').value=a.body;persist('song',s);iss();renderPreview();toast('Acordes escritos en el texto: ya puedes moverlos')}};
   iss();$('#eBody').addEventListener('input',()=>{clearTimeout(iss.t);iss.t=setTimeout(iss,400)});
-  $('#eL').onchange=e=>{const v=e.target.value.trim().toUpperCase();if(!v||langs(s).includes(v)){e.target.value=edL;if(v&&v!==edL)toast('Ese idioma ya existe');return}
+  if($('#eL'))$('#eL').onchange=e=>{const v=e.target.value.trim().toUpperCase();if(!v||langs(s).includes(v)){e.target.value=edL;if(v&&v!==edL)toast('Ese idioma ya existe');return}
     if(edL===langs(s)[0])s.lang=v;else s.alts.find(a=>a.lang===edL).lang=v;
     s.vl=(s.vl||'').split('|').map(x=>x===edL?v:x).join('|');edL=v;persist('song',s);renderMain()};
   if($('#eLDel'))$('#eLDel').onclick=()=>confirmDlg(`¿Quitar la versión en ${edL} de esta canción?`,()=>{s.alts=s.alts.filter(a=>a.lang!==edL);if((s.vl||'').split('|').includes(edL))s.vl='';
@@ -791,7 +804,7 @@ function bindEditor(s){
     edL=langs(s)[0];persist('song',s);renderList();renderMain()});
   $('#eAnn').onclick=()=>ins('// ');$('#eMel').onclick=()=>ins('♪ ');
   $('#eClean').onclick=()=>tidyDlg(s,$('#eBody').value,r=>{
-    for(const a of (s.alts||[]))if(a.lang!==edL)a.body=A.tidy(a.body).body;if(edL!==langs(s)[0])s.body=A.tidy(s.body).body;$('#eBody').value=r.body;if(r.meta.key&&(!s.key||r.meta.capo))$('#eK').value=r.meta.key;if((!s.artist||A.junkLine(s.artist))&&r.meta.artist!==undefined)$('#eA').value=r.meta.artist||'';
+$('#eBody').value=r.body;if(r.meta.key&&(!s.key||r.meta.capo))$('#eK').value=r.meta.key;if((!s.artist||A.junkLine(s.artist))&&r.meta.artist!==undefined)$('#eA').value=r.meta.artist||'';
     if(!$('#eA').value.trim()){const g=A.splitGlued($('#eT').value);if(g){$('#eT').value=g[0];$('#eA').value=g[1]}}
     if(r.meta.capo&&!/capo/i.test($('#eN').value))$('#eN').value=($('#eN').value?$('#eN').value+' · ':'')+'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':'');upd()});
   $('#eDel').onclick=()=>delSong(s);
@@ -805,7 +818,7 @@ function tidyDlg(s,raw,apply){const r=A.tidy(raw);const R=r.report;
   if(R.wraps)ch.push(`Uní ${R.wraps} líneas que la web había partido`);if(R.merged)ch.push(`Junté ${R.merged} líneas cortas repetidas en una, separadas por comas`);if(R.rows)ch.push('Junté filas de acordes iguales con xN');
   if(R.inferred)ch.push('Puse nombre a las partes que no lo tenían (estrofas, coro, puente, interludios)');if(R.stanzas||R.lines)ch.push('Escribí una sola vez las partes repetidas seguidas, con xN');if(r.meta.capo)ch.push(`Tono de los acordes: ${r.meta.key}, capo ${r.meta.capo}${r.meta.sounds?' (suena en '+r.meta.sounds+')':''}`);
   const tmp=b=>{const t=Object.assign({},s,{body:b,alts:[],vl:'',aka:''});return sheetHTML(vs(t,langs(t)[0]),s.transpose||0)};
-  dlg(`<h2>✨ Mejorar formato</h2><p class="note">${ch.length?'Cambios: '+ch.map(esc).join('. ')+'.':'Ajustes menores de formato.'} No se borra ninguna letra.${(s.alts||[]).length?' También se mejora la versión en '+langs(s).filter(l=>l!==edL).join(', ')+'.':''}</p>
+  dlg(`<h2>✨ Mejorar formato</h2><p class="note">${ch.length?'Cambios: '+ch.map(esc).join('. ')+'.':'Ajustes menores de formato.'} No se borra ninguna letra.</p>
   <div class="ba"><div><h4>Antes</h4><div class="sheet bs" ${sheetAttrs()}>${tmp(raw)}</div></div><div><h4>Después</h4><div class="sheet bs" ${sheetAttrs()}>${tmp(r.body)}</div></div></div>
   <div class="acts"><button id="tC">Cancelar</button><button class="pri" id="tGo">Aplicar</button></div>`);
   $('#dlg').classList.add('wide');$('#tC').onclick=()=>{$('#dlg').classList.remove('wide');closeDlg()};$('#tGo').onclick=()=>{$('#dlg').classList.remove('wide');closeDlg();apply(r);toast('Formato mejorado')}}
@@ -879,7 +892,7 @@ function renderSet(){
   const st=S.sets[cur.id],M=$('#main');
   const rows=st.items.map((it,i)=>{const s=S.songs[it.songId];if(!s)return '';const k=songKey(s),ki=A.keyInfo(k),keys=ki?(ki.minor?A.KEY_MIN:A.KEY_MAJ):[],cur2=A.trKey(k,itemN(it));
     return `<div class="srow" data-i="${i}"><span class="n">${i+1}</span><button class="t" data-a="openS">${esc(s.title)} <small>${esc(s.artist||'')}</small></button>
-    <span class="ks" style="display:flex;gap:6px;flex-wrap:wrap"><select data-a="key" aria-label="Tono">${keys.map(x=>`<option${x===cur2?' selected':''}>${x}</option>`).join('')}</select>${modeSel('simp',it.simp||'','Formato del set')}${s.alts&&s.alts.length?`<select data-a="lang" aria-label="Idioma">${langOpts(s,itemV(it))}</select>`:''}</span>
+    <span class="ks" style="display:flex;gap:6px;flex-wrap:wrap"><select data-a="key" aria-label="Tono">${keys.map(x=>`<option${x===cur2?' selected':''}>${x}</option>`).join('')}</select>${modeSel('simp',it.simp||'','Formato del set')}</span>
     <span class="bt"><button data-a="adj" class="${it.body||(it.hide&&it.hide.length)?'pri':''}" title="Quitar partes o cambiar algo solo en este set">✂ ${it.body||(it.hide&&it.hide.length)?'Ajustada':'Ajustar'}</button><button class="ico" data-a="up" aria-label="Subir">↑</button><button class="ico" data-a="dn" aria-label="Bajar">↓</button><button class="ico" data-a="rm" aria-label="Quitar">✕</button></span>
     <input class="inote" data-a="note" value="${esc(it.note||'')}" placeholder="✎ Nota para esta canción en el set (ej.: empieza solo el piano)" aria-label="Nota"></div>`}).join('');
   M.innerHTML=`<div class="tool"><button class="ico drawer" id="drw" aria-label="Biblioteca">☰</button><h1>${esc(st.name||'Setlist')}</h1><span class="svd" id="svd"></span><span class="sp"></span>
@@ -931,10 +944,12 @@ function adjDlg(st,i){const it=st.items[i],s=S.songs[it.songId];if(!s)return;let
 
 /* ---------- stage (atril mode) ---------- */
 let stL=[],stI=0,stRO=null;
-function stageOpen(list,i){stL=list.filter(x=>getSong(x.id));if(!stL.length)return;stI=i;$('#stage').classList.add('on');try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}stageRender()}
+let wakeL=null;function wake(on){try{if(on&&navigator.wakeLock&&!wakeL)navigator.wakeLock.request('screen').then(l=>{wakeL=l;l.addEventListener('release',()=>{wakeL=null})}).catch(()=>{});if(!on&&wakeL){wakeL.release().catch(()=>{});wakeL=null}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#stage').classList.contains('on'))wake(true)});
+function stageOpen(list,i){stL=list.filter(x=>getSong(x.id));if(!stL.length)return;stI=i;$('#stage').classList.add('on');wake(true);try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}stageRender()}
 // song too long for one screen: pages side by side, like the PDF, turned with the buttons
 function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;const c=W>=1150?3:W>=560?2:1;
-  sheet.style.height=H+'px';sheet.style.columnCount=c;sheet.style.columnFill='auto';B.style.overflow='hidden';
+  sheet.style.height=H+'px';sheet.style.columnCount=c;sheet.style.columnFill='auto';B.style.overflow='hidden';sheet.classList.add('paged');
   const cs=getComputedStyle(sheet);const gap=()=>parseFloat(cs.columnGap)||0,cw=()=>W-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
   const pages=()=>Math.max(1,Math.ceil((sheet.scrollWidth-parseFloat(cs.paddingLeft)+gap()-1)/(cw()+gap())));
   sheet.style.fontSize=MIN+'px';fixWraps(sheet);const n0=pages();let lo=MIN,hi=40;
@@ -944,23 +959,24 @@ function stageRender(keepPg){const it=stL[stI],s=getSong(it.id);
   $('#stT').textContent=(stL.length>1?`${stI+1}/${stL.length} · `:'')+songName(s);$('#stK').textContent=A.trKey(songKey(s),it.n)||'';
   $('#stP').disabled=stI===0;$('#stN').disabled=stI===stL.length-1;
   const B=$('#stB'),v=ovl(vs(s,it.v),it.ov),order=MODES.map(m=>m[0]),m0=Math.max(0,order.indexOf(modeOf(v)));
-  // the whole song must fit on screen: shrink, use columns, and if the text gets too small use a more compact format
+  // the whole song on one screen at a size a musician can read from the stand; if it does not fit, pages (never scrolling)
   const draw=m=>{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(Object.assign({},v,{_simp:m}),it.n,it.note)}</div>`;return fitSheet(B,$('#stS'),true)};
-  const MIN=Math.min(15,Math.max(11,B.clientWidth/42));
-  const last=m0>=order.indexOf('chords')?order.length-1:order.indexOf('ultra');
+  const MIN=Math.min(16,Math.max(13,B.clientWidth/60));
   const setPg=()=>{const sh=$('#stS');stPg.i=Math.max(0,Math.min(stPg.i,stPg.n-1));if(sh)sh.style.transform=stPg.n>1?`translateX(${-stPg.i*stPg.step}px)`:'';
     $('#stT').textContent=(stL.length>1?`${stI+1}/${stL.length} · `:'')+songName(s)+(stPg.n>1?` · pág. ${stPg.i+1}/${stPg.n}`:'');
     $('#stPg').textContent=`Página ${stPg.i+1} de ${stPg.n}`;$('#stPg').classList.toggle('on',stPg.n>1);$('#stP').disabled=stI===0&&stPg.i===0;$('#stN').disabled=stI===stL.length-1&&stPg.i>=stPg.n-1};
   stSetPg=setPg;if(!keepPg)stPg={i:0,n:1,step:0};
-  const run=()=>{stPg.n=1;for(let i=m0;i<=last;i++){const r=draw(order[i]);if(!r)return;if(r.ok&&r.s>=MIN){note(i);setPg();return}}
-    draw(order[last]);note(last);const pg=paginate(B,$('#stS'),MIN);stPg.n=pg.n;stPg.step=pg.step;setPg()};
-  let shown=-1;const note=i=>{if(i>m0&&i!==shown)toast('Para que quepa entera en la pantalla: '+MODES[i][1],2500);shown=i};run();if(stRO)stRO.disconnect();stRO=new ResizeObserver(run);stRO.observe(B);ensureFont().then(run)}
-function stageClose(){$('#stage').classList.remove('on');if(stRO)stRO.disconnect();try{document.fullscreenElement&&document.exitFullscreen().catch(()=>{})}catch(e){}}
+  const run=()=>{stPg.n=1;const r=draw(order[m0]);if(!r)return;if(r.ok&&r.s>=MIN){setPg();return}
+    const pg=paginate(B,$('#stS'),MIN);stPg.n=pg.n;stPg.step=pg.step;setPg()};
+  run();if(stRO)stRO.disconnect();stRO=new ResizeObserver(run);stRO.observe(B);ensureFont().then(run)}
+function stageClose(){$('#stage').classList.remove('on');wake(false);if(stRO)stRO.disconnect();try{document.fullscreenElement&&document.exitFullscreen().catch(()=>{})}catch(e){}}
 $('#stX').onclick=stageClose;$('#stP').onclick=()=>{if(stPg.i>0){stPg.i--;stSetPg();return}if(stI>0){stI--;stageRender()}};$('#stN').onclick=()=>{if(stPg.i<stPg.n-1){stPg.i++;stSetPg();return}if(stI<stL.length-1){stI++;stageRender()}};let stPg={i:0,n:1,step:0},stSetPg=()=>{};
 $('#stUp').onclick=()=>{stL[stI].n=((stL[stI].n+1+5)%12+12)%12-5;stageRender()};$('#stDn').onclick=()=>{stL[stI].n=((stL[stI].n-1+5)%12+12)%12-5;stageRender()};
 document.addEventListener('keydown',e=>{if(!$('#stage').classList.contains('on'))return;
   if(['ArrowRight','PageDown','ArrowDown',' '].includes(e.key)){e.preventDefault();$('#stN').click()}else if(['ArrowLeft','PageUp','ArrowUp'].includes(e.key)){e.preventDefault();$('#stP').click()}else if(e.key==='Escape')stageClose()});
-let sx=null;$('#stB').addEventListener('pointerdown',e=>{sx=e.clientX});$('#stB').addEventListener('pointerup',e=>{if(sx==null)return;const dx=e.clientX-sx;sx=null;if(Math.abs(dx)>60)(dx<0?$('#stN'):$('#stP')).click()});
+let sx=null;$('#stB').addEventListener('pointerdown',e=>{sx=e.clientX});$('#stB').addEventListener('pointerup',e=>{if(sx==null)return;const dx=e.clientX-sx;sx=null;if(Math.abs(dx)>60){(dx<0?$('#stN'):$('#stP')).click();return}
+  // tap on the right third: forward; left third: back
+  if(Math.abs(dx)<10){const r=$('#stB').getBoundingClientRect(),x=(e.clientX-r.left)/r.width;const b=x>2/3?$('#stN'):x<1/3?$('#stP'):null;if(b&&!b.disabled)b.click()}});
 
 /* ---------- settings ---------- */
 function settingsDlg(){const p=P();
