@@ -697,7 +697,7 @@ function splitLangs(){let n=0;
     for(const st of Object.values(S.sets)){let ch=false;st.items.forEach(it=>{if(it.lang){delete it.lang;ch=true}});if(ch)persist('set',st)}
     s.lang=main;delete s.alts;delete s.vl;delete s.aka;persist('song',s)}
   if(n)toast(`Separé ${n} versión${n>1?'es':''} en otro idioma como canciones independientes`,5000)}
-function tagLangs(){for(const s of Object.values(S.songs)){if(s.lang==='EN'||s.lang==='ES')continue;s.lang=A.guessLang(s.body||'')==='EN'?'EN':'ES';persist('song',s)}}
+function tagLangs(){for(const s of Object.values(S.songs)){const m=(s.title||'').match(/^(.*\S)\s*\((EN|ES)\)$/);if(m){s.title=m[1];s.lang=m[2];persist('song',s);continue}if(s.lang==='EN'||s.lang==='ES')continue;s.lang=A.guessLang(s.body||'')==='EN'?'EN':'ES';persist('song',s)}}
 function renderList(){splitLangs();tagLangs();
   $('#tSongs').classList.toggle('on',tab==='songs');$('#tSets').classList.toggle('on',tab==='sets');
   const q=A.norm($('#q').value),L=$('#list');

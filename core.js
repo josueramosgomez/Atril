@@ -365,7 +365,8 @@ function foldRepeats(s){
     changed=true;const {p,r}=best;const copies=[];for(let c=0;c<r;c++)copies.push(ix.slice(j+c*p,j+(c+1)*p).map(k=>its[k]));
     const runs=[];for(const cp of copies){const key=cp.map(ck).join('#'),last=runs[runs.length-1];if(last&&last.key===key)last.n++;else runs.push({key,items:cp,n:1})}
     runs.forEach((rn,q)=>{let items=rn.items;
-      if(q>0)items=items.filter(x=>x.cl).map(x=>({k:'ch',cl:x.cl}));
+      if(q>0){const tk=[];items.filter(x=>x.cl&&!x.cl.bars).forEach(x=>{const cs=x.cl.tk.filter(k=>k.c);if(!cs.length)return;if(tk.length)tk.push({t:'|',c:null});tk.push(...cs)});
+        let col=0;tk.forEach(k=>{k.col=col;col+=k.t.length+2});items=tk.length?[{k:'ch',cl:{tk:tk.map(k=>Object.assign({},k)),note:''}}]:[]}
       items=items.map(x=>Object.assign({},x));
       const last=items[items.length-1];
       if(last){const extra=[q>0&&p>1?'misma letra':''].filter(Boolean).join(' ');
@@ -374,6 +375,14 @@ function foldRepeats(s){
     j+=p*r;if(j<n&&ix[j]>ix[j-1]+1)out.push({k:'gap'})}
   if(!changed)return s;
   return finSec(Object.assign({},s,{items:out}))}
+// condensed modes: consecutive chord-only lines go on one line
+function mergeCh(s){const out=[];let ch=false;
+  for(let i=0;i<s.items.length;i++){const it=s.items[i],p=out[out.length-1];
+    if(it.k==='ch'&&!it.cl.bars&&p&&p.k==='ch'&&!p.cl.bars&&!p.cl.note&&ch){const tk=p.cl.tk.slice();let col=0;const l=tk[tk.length-1];if(l)col=l.col+l.t.length+2;
+      it.cl.tk.forEach(k=>{tk.push(Object.assign({},k,{col}));col+=k.t.length+2});out[out.length-1]=Object.assign({},p,{cl:Object.assign({},p.cl,{tk,note:it.cl.note||''})});continue}
+    if(it.k==='gap'&&p&&p.k==='ch'&&ch&&s.items[i+1]&&s.items[i+1].k==='ch'&&!s.items[i+1].cl.bars&&!p.cl.note)continue;
+    ch=it.k==='ch';out.push(it)}
+  return out.length===s.items.length?s:finSec(Object.assign({},s,{items:out}))}
 function splitRepeats(s){
   const its=s.items.filter(i=>i.k!=='gap'),n=its.length;if(n<2)return [s];
   const lk=i=>i.k==='ch'?'CH:'+i.cl.tk.map(k=>k.t).join(' '):(i.t||'').toLowerCase().replace(/[^a-z0-9ñáéíóúü]+/g,' ').trim();
@@ -514,7 +523,7 @@ function buildBlocks(song,mode){
   const findName=(name)=>{for(let i=full.length-1;i>=0;i--)if(full[i].name===name)return full[i];
     const b=(name.match(SEC_RE)||[''])[0].toLowerCase().replace(/[\s-]/g,'');
     if(b)for(let i=full.length-1;i>=0;i--)if(full[i].base===b)return full[i];return null};
-  for(const s of (mode==='full'?song.secs:song.secs.flatMap(splitRepeats).map(foldRepeats))){
+  for(const s of (mode==='full'?song.secs:song.secs.flatMap(splitRepeats).map(foldRepeats).map(mergeCh))){
     let target=null,endNote='';
     if(!s.items.length){target=findName(s.name);
       if(!target){blocks.push({name:s.name,reps:s.reps,note:s.note,items:[],ref:true});continue}
@@ -536,6 +545,8 @@ function buildBlocks(song,mode){
       continue}
     let lyricsOnly=false,like=null;
     if((mode==='compact'||mode==='ultra'||mode==='chords')&&s.sig.length){like=full.find(t=>t.base&&t.base===s.base&&t.sig.join()===s.sig.join());
+      if(like&&mode!=='compact'){blocks.push({name:s.name,reps:s.reps,note:s.note,items:[],ref:true,src:like,like:like.name===s.name?null:like.name});continue}
+      if(!like&&mode==='ultra'&&s.txt)like=full.find(t=>t.base&&t.base===s.base&&t.txt===s.txt)||null;
       if(like&&mode!=='compact'){blocks.push({name:s.name,reps:s.reps,note:s.note,items:[],ref:true,src:like,like:like.name===s.name?null:like.name});continue}
       if(like)lyricsOnly=true}
     full.push(s);blocks.push({name:s.name,reps:s.reps,note:s.note,items:s.items,alt:s.alt,src:s,lyricsOnly,like:like&&like.name});
