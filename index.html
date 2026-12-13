@@ -64,6 +64,11 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 .tabs button.on{background:var(--ink);color:var(--side);border-color:var(--ink);font-weight:700}
 .sbar{display:flex;gap:6px;padding:6px 12px}
 .sbar input{flex:1}
+.dens{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:12px;padding:3px 8px;background:var(--field);flex-wrap:wrap}
+.dens #dAuto{min-height:30px;padding:0 10px;font-weight:700}.dens #dAuto.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.dens .dl{font-size:12px;color:var(--mut)}.dens input[type=range]{width:120px;accent-color:var(--acc)}
+.dens .dv{display:grid;line-height:1.1;min-width:7.5em}.dens .dv b{font-size:13px}.dens .dv small{font-size:12px;color:#2f9e44;font-weight:700}.dens .dv small.two{color:#c92a2a}
+.dens .f1{display:flex;gap:4px;align-items:center;font-size:13px;white-space:nowrap}
 .lgt button{min-height:30px;padding:0 9px;font-size:13px;font-weight:700}
 .lgf{display:flex;gap:4px;padding:0 12px 6px}
 .lgf button{flex:1;padding:5px 6px;font-size:13px;border-radius:999px}
@@ -303,7 +308,7 @@ function applyStyle(id){const st=STYLES.find(x=>x.id===id);if(!st)return;const p
 function curStyle(){return STYLES.find(x=>x.id===P().style)||STYLES[0]}
 function sheetAttrs(){const st=curStyle();return `data-hk="${st.hk}" data-ck="${st.ck}"`}
 const COLORS=['#e8590c','#f08c00','#d9480f','#e03131','#c2255c','#9c36b5','#6741d9','#1971c2','#0c8599','#2f9e44','#5c940d','#1b1a18'];
-const DEF={style:'clasico',font:'atk',cc:'#e8590c',bold:true,hc:'',size:22,fit:true,cols:'auto',theme:'style',acc:'auto',simp:'ident',paper:'letter',pdfLayout:'auto',cover:true,showAnn:true,showMel:true,
+const DEF={style:'clasico',font:'atk',cc:'#e8590c',bold:true,hc:'',size:22,fit:true,cols:'auto',theme:'style',acc:'auto',simp:'auto',paper:'letter',pdfLayout:'auto',cover:true,showAnn:true,showMel:true,
   show:{key:true,bpm:true,time:true,artist:true,singer:true,notes:true}};
 const EXAMPLE={id:'example',title:'Canción de ejemplo',artist:'Atril',key:'G',bpm:'72',time:'4/4',singer:'',notes:'Ejemplo: pulsa ＋ para pegar una canción de verdad.',transpose:0,body:`INTRO
 G   D/F#   Em   C
@@ -507,8 +512,20 @@ function rawOf(s,l){if(!l||l===(s.lang||'ES'))return s.body;const a=(s.alts||[])
 function vs(s,v){if(!v||!s.alts||!s.alts.length)return s;const L=langs(s),[l1,l2]=v.split('|');if(!L.includes(l1))return s;
   const at=(s.alts.find(a=>a.lang===l1)||{}).title;
   return Object.assign({},s,{key:songKey(s),title:at||s.title,body:bodyOf(s,l1),_b2:l2&&l2!==l1&&L.includes(l2)?bodyOf(s,l2):null,_b2raw:l2&&L.includes(l2)?rawOf(s,l2):null,_l2:l2})}
-const MODES=[['full','Completo'],['ident','Resumido'],['compact','Compacto'],['ultra','Ultra compacto'],['chords','Solo acordes']];
-function modeOf(s){return s._simp||P().simp}
+const MODES=[['auto','Auto'],['full','Completo'],['ident','Resumido'],['compact','Compacto'],['ultra','Ultra compacto'],['chords','Solo acordes']];
+function rawMode(s){return s._simp||P().simp}
+function modeOf(s){const m=rawMode(s);return m==='auto'?'full':m}
+// Auto: the most complete format that fits on one screen at a readable size
+const AUTO_ORDER=['full','ident','compact','ultra'];
+// draw(m) renders the song in format m and fits it (returns fitSheet's answer). Returns the format used and whether it is on one screen
+function pickFit(draw,MIN,mode){const force=!!P().force1;
+  if(mode!=='auto'){const r=draw(mode);if(!r)return null;return {m:mode,fit:r.ok&&(r.s>=MIN||force)}}
+  let bestF=null;for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;if(r.ok&&r.s>=MIN)return {m,fit:true};if(r.ok&&(!bestF||r.s>bestF.s))bestF={m,s:r.s}}
+  if(force&&bestF){draw(bestF.m);return {m:bestF.m,fit:true}}
+  draw('full');return {m:'full',fit:false}}
+const DENS=['full','ident','compact','ultra','chords'];
+function denShow(m,n){const L=$('#dLbl'),R=$('#dR'),G=$('#dPg');if(!L)return;const auto=P().simp==='auto';L.textContent=auto?'Auto · '+MODE_NAME(m):MODE_NAME(m);R.value=Math.max(0,DENS.indexOf(m));G.textContent=n>1?n+' hojas':'1 hoja';G.classList.toggle('two',n>1)}
+const MODE_NAME=m=>(MODES.find(x=>x[0]===m)||['',''])[1];
 function ovl(v,it){if(!it||(!it.body&&!(it.hide&&it.hide.length)&&!it.simp))return v;return Object.assign({},v,{key:songKey(v),body:it.body||v.body,_hide:it.hide||[],_simp:it.simp||''})}
 function modeSel(a,v,def){return `<select data-a="${a}" aria-label="Formato"><option value="">${esc(def)}</option>${MODES.map(([k,l])=>`<option value="${k}"${v===k?' selected':''}>${l}</option>`).join('')}</select>`}
 function songModel(s){const m=A.parseSong(s.body);if(s._hide&&s._hide.length)m.secs=m.secs.filter((x,i)=>!s._hide.includes(i));if(s._b2)A.pairSong(m,A.parseSong(s._b2),s._l2,s._b2raw);return m}
@@ -738,8 +755,7 @@ function renderMain(){
    <select id="tk" aria-label="Tono">${ki?keys.map((x,i)=>{const nn=semis(k,x);return `<option value="${nn}"${nn===n?' selected':''}>${x}${x===k?' (orig.)':''}</option>`}).join(''):'<option>—</option>'}</select>
    <button class="ico" id="up" aria-label="Subir medio tono">+</button></span>
    <span class="seg" id="acc">${[['auto','Auto'],['#','♯'],['b','♭']].map(([v,l])=>`<button data-v="${v}" class="${p.acc===v?'on':''}" title="Sostenidos o bemoles">${l}</button>`).join('')}</span>
-   <select id="simpS" class="nar" aria-label="Formato">${MODES.map(([v,l])=>`<option value="${v}"${p.simp===v?' selected':''}>${l}</option>`).join('')}</select>
-   <span class="seg wid" id="simp">${[['full','Completo'],['ident','Resumido'],['compact','Compacto'],['ultra','Ultra compacto'],['chords','Solo acordes']].map(([v,l])=>`<button data-v="${v}" class="${p.simp===v?'on':''}">${l}</button>`).join('')}</span>
+   <span class="dens" id="dens"><button id="dAuto" class="${p.simp==='auto'?'on':''}" title="Elige solo el formato más completo que cabe en una pantalla">Auto</button><span class="dl" title="Más espacio">Más</span><input type="range" id="dR" min="0" max="4" step="1" value="${Math.max(0,DENS.indexOf(p.simp))}" aria-label="Espacio que ocupa la canción"><span class="dl" title="Menos espacio">Menos</span><span class="dv"><b id="dLbl">${esc(p.simp==='auto'?'Auto':MODE_NAME(p.simp))}</b><small id="dPg"></small></span><label class="f1" title="Achica la letra para que quepa siempre en una hoja"><input type="checkbox" id="dF1"${p.force1?' checked':''}> Forzar 1 hoja</label></span>
    ${cur.id==='example'?'':`<select id="toSet" aria-label="Añadir a setlist"><option value="">＋ Añadir a setlist</option>${sets().map(x=>`<option value="${esc(x.id)}">${esc(x.name||'Setlist')}</option>`).join('')}<option value="__new">Nuevo setlist…</option></select>`}
    <select id="styS" aria-label="Estilo">${STYLES.map(st=>`<option value="${st.id}"${P().style===st.id?' selected':''}>Estilo: ${st.name}</option>`).join('')}</select>
    <span class="sp"></span>
@@ -756,8 +772,10 @@ function renderMain(){
     st.items.push({songId:s.id,key:'',lang:s.vl||''});persist('set',st);renderList();toast(`Añadida a “${st.name}”`);e.target.value=''};
   $('#dn').onclick=()=>setXp(s,n-1);$('#up').onclick=()=>setXp(s,n+1);$('#tk').onchange=e=>setXp(s,+e.target.value);
   $('#acc').onclick=e=>{const b=e.target.closest('button');if(b){P().acc=b.dataset.v;persist('prefs',P());renderMain()}};
-  $('#simpS').onchange=e=>{P().simp=e.target.value;persist('prefs',P());renderMain()};
-  $('#simp').onclick=e=>{const b=e.target.closest('button');if(b){P().simp=b.dataset.v;persist('prefs',P());renderMain()}};
+  $('#dAuto').onclick=()=>{P().simp=P().simp==='auto'?'full':'auto';persist('prefs',P());renderMain()};
+  $('#dR').oninput=e=>{const m=DENS[+e.target.value];$('#dLbl').textContent=MODE_NAME(m);$('#dAuto').classList.remove('on')};
+  $('#dR').onchange=e=>{P().simp=DENS[+e.target.value];persist('prefs',P());renderPreview()};
+  $('#dF1').onchange=e=>{P().force1=e.target.checked;persist('prefs',P());renderPreview()};
   $('#pvm').onclick=e=>{const b=e.target.closest('button');if(b){pvMode=b.dataset.v;if(edit&&narrow)narrowShow='pv';renderMain()}};
   if($('#edB'))$('#edB').onclick=()=>{edit=!edit;narrowShow='edit';renderMain()};
   if($('#delB'))$('#delB').onclick=()=>delSong(s);
@@ -777,8 +795,10 @@ function renderPreview(){
       const show=()=>{pg.i=Math.max(0,Math.min(pg.i,pg.n-1));sh.style.transform=pg.n>1?`translateX(${-pg.i*pg.step}px)`:'';$('#pvN').classList.toggle('on',pg.n>1);$('#pvI').textContent=`${pg.i+1}/${pg.n}`;$('#pvP').disabled=pg.i===0;$('#pvX').disabled=pg.i>=pg.n-1};
       $('#pvP').onclick=()=>{pg.i--;show()};$('#pvX').onclick=()=>{pg.i++;show()};
       // same rule as the Atril: one screen if it is readable, otherwise pages, never scrolling
-      const run=()=>{sh.style.transform='';const r=fitSheet(box,sh,true);if(!r)return;const MIN=Math.min(15,Math.max(12,box.clientWidth/60));pg.n=1;
-        if(!(r.ok&&r.s>=MIN)){const q=paginate(box,sh,MIN);pg.n=q.n;pg.step=q.step}show()};
+      const auto=rawMode(s)==='auto';
+      const run=()=>{sh.style.transform='';const MIN=Math.min(15,Math.max(12,box.clientWidth/60));pg.n=1;
+        const f=pickFit(m=>{sh.innerHTML=sheetHTML(Object.assign({},s,{_simp:m}),n);return fitSheet(box,sh,true)},MIN,auto?'auto':modeOf(s));if(!f)return;
+        if(!f.fit){const q=paginate(box,sh,MIN);pg.n=q.n;pg.step=q.step}show();denShow(f.m,pg.n)};
       run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}else{const sh=$('#sh'),run=()=>fixWraps(sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
   }else{
     ensureFont().then(()=>{if(!$('#pv'))return;const [W,H]=PAPER[P().paper]||PAPER.letter;const pgs=pagesFor(s,n);
@@ -963,7 +983,7 @@ function adjDlg(st,i){const it=st.items[i],s=S.songs[it.songId];if(!s)return;let
 }
 
 /* ---------- stage (atril mode) ---------- */
-let stL=[],stI=0,stRO=null;
+let stL=[],stI=0,stRO=null,stAuto='';
 let wakeL=null;function wake(on){try{if(on&&navigator.wakeLock&&!wakeL)navigator.wakeLock.request('screen').then(l=>{wakeL=l;l.addEventListener('release',()=>{wakeL=null})}).catch(()=>{});if(!on&&wakeL){wakeL.release().catch(()=>{});wakeL=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#stage').classList.contains('on'))wake(true)});
 function stageOpen(list,i){stL=list.filter(x=>getSong(x.id));if(!stL.length)return;stI=i;$('#stage').classList.add('on');wake(true);try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}stageRender()}
@@ -978,15 +998,17 @@ function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;const c=W>
 function stageRender(keepPg){const it=stL[stI],s=getSong(it.id);
   stTitle(s);$('#stK').textContent=A.trKey(songKey(s),it.n)||'';
   $('#stP').disabled=stI===0;$('#stN').disabled=stI===stL.length-1;
-  const B=$('#stB'),v=ovl(vs(s,it.v),it.ov),order=MODES.map(m=>m[0]),m0=Math.max(0,order.indexOf(modeOf(v)));
+  const B=$('#stB'),v=ovl(vs(s,it.v),it.ov),order=MODES.map(m=>m[0]),m0=Math.max(0,order.indexOf(rawMode(v)));
   // the whole song on one screen at a size a musician can read from the stand; if it does not fit, pages (never scrolling)
   const draw=m=>{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(Object.assign({},v,{_simp:m}),it.n,it.note)}</div>`;return fitSheet(B,$('#stS'),true)};
   const MIN=Math.min(16,Math.max(13,B.clientWidth/60));
   const setPg=()=>{const sh=$('#stS');stPg.i=Math.max(0,Math.min(stPg.i,stPg.n-1));if(sh)sh.style.transform=stPg.n>1?`translateX(${-stPg.i*stPg.step}px)`:'';
-    stTitle(s,stPg.n>1?` · pág. ${stPg.i+1}/${stPg.n}`:'');
+    stTitle(s,(stAuto?` · ${stAuto}`:'')+(stPg.n>1?` · pág. ${stPg.i+1}/${stPg.n}`:''));
     $('#stPg').textContent=`Página ${stPg.i+1} de ${stPg.n}`;$('#stPg').classList.toggle('on',stPg.n>1);$('#stP').disabled=stI===0&&stPg.i===0;$('#stN').disabled=stI===stL.length-1&&stPg.i>=stPg.n-1};
   stSetPg=setPg;if(!keepPg)stPg={i:0,n:1,step:0};
-  const run=()=>{stPg.n=1;const r=draw(order[m0]);if(!r)return;if(r.ok&&r.s>=MIN){setPg();return}
+  const auto=rawMode(v)==='auto';stAuto='';
+  const run=()=>{stPg.n=1;const f=pickFit(draw,MIN,auto?'auto':order[m0]);if(!f)return;stAuto=auto&&f.m!=='full'?MODE_NAME(f.m):'';
+    if(f.fit){setPg();return}
     const pg=paginate(B,$('#stS'),MIN);stPg.n=pg.n;stPg.step=pg.step;setPg()};
   run();if(stRO)stRO.disconnect();stRO=new ResizeObserver(run);stRO.observe(B);ensureFont().then(run)}
 function stageClose(){$('#stage').classList.remove('on');wake(false);if(stRO)stRO.disconnect();try{document.fullscreenElement&&document.exitFullscreen().catch(()=>{})}catch(e){}}
