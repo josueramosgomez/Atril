@@ -64,6 +64,7 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 .tabs button.on{background:var(--ink);color:var(--side);border-color:var(--ink);font-weight:700}
 .sbar{display:flex;gap:6px;padding:6px 12px}
 .sbar input{flex:1}
+.lgt button{min-height:30px;padding:0 9px;font-size:13px;font-weight:700}
 .lgf{display:flex;gap:4px;padding:0 12px 6px}
 .lgf button{flex:1;padding:5px 6px;font-size:13px;border-radius:999px}
 .lgf button.on{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
@@ -75,6 +76,8 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 .it.on{background:var(--accs)}
 .it .t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .it .a{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .lgb{margin-left:auto;font-size:10px;font-weight:700;color:var(--mut);border:1px solid var(--line);border-radius:5px;padding:1px 4px;flex:none}
+.it .lgb+.k{margin-left:0}
 .it .k{margin-left:auto;font-weight:700;color:var(--acc);font-size:14px;flex:none}
 .it>div{display:grid;min-width:0}
 .empty{padding:20px 14px;color:var(--mut);font-size:14px}
@@ -694,12 +697,13 @@ function splitLangs(){let n=0;
     for(const st of Object.values(S.sets)){let ch=false;st.items.forEach(it=>{if(it.lang){delete it.lang;ch=true}});if(ch)persist('set',st)}
     s.lang=main;delete s.alts;delete s.vl;delete s.aka;persist('song',s)}
   if(n)toast(`Separé ${n} versión${n>1?'es':''} en otro idioma como canciones independientes`,5000)}
-function renderList(){splitLangs();
+function tagLangs(){for(const s of Object.values(S.songs)){if(s.lang==='EN'||s.lang==='ES')continue;s.lang=A.guessLang(s.body||'')==='EN'?'EN':'ES';persist('song',s)}}
+function renderList(){splitLangs();tagLangs();
   $('#tSongs').classList.toggle('on',tab==='songs');$('#tSets').classList.toggle('on',tab==='sets');
   const q=A.norm($('#q').value),L=$('#list');
   $('#lgf').style.display=tab==='songs'?'':'none';$('#lgf').innerHTML=lgChips();
   if(tab==='songs'){let ss=songs().filter(s=>(!q||searchText(s).includes(q))&&lgOk(s));
-    let h=ss.map(s=>`<button class="it${cur&&cur.t==='song'&&cur.id===s.id?' on':''}" data-song="${esc(s.id)}"><div><span class="t">${esc(s.title||'Sin título')}</span>${artistOf(s)?`<span class="a">${esc(artistOf(s))}</span>`:''}</div><span class="k">${esc(A.trKey(songKey(s),s.transpose||0))}</span></button>`).join('');
+    let h=ss.map(s=>`<button class="it${cur&&cur.t==='song'&&cur.id===s.id?' on':''}" data-song="${esc(s.id)}"><div><span class="t">${esc(s.title||'Sin título')}</span>${artistOf(s)?`<span class="a">${esc(artistOf(s))}</span>`:''}</div><span class="lgb">${langOf(s)}</span><span class="k">${esc(A.trKey(songKey(s),s.transpose||0))}</span></button>`).join('');
     if(!songs().length)h=`<button class="it${cur&&cur.id==='example'?' on':''}" data-song="example"><div><span class="t">Canción de ejemplo</span><span class="a">Ejemplo, no se guarda</span></div><span class="k">G</span></button><div class="empty">Tu biblioteca está vacía. Pulsa ＋ y pega la letra con acordes de cualquier web.</div>`;
     else if(!ss.length)h=`<div class="empty">${q?'Nada coincide con la búsqueda.':'No hay canciones en '+(lgF==='EN'?'inglés':'español')+'.'}</div>`;
     L.innerHTML=h}
@@ -729,7 +733,7 @@ function renderMain(){
   const s=getSong(cur.id),n=s.transpose||0,k=songKey(s),ki=A.keyInfo(k),p=P();
   const keys=ki?(ki.minor?A.KEY_MIN:A.KEY_MAJ):[];
   const narrow=window.innerWidth<=1100;
-  M.innerHTML=`<div class="tool">${drawer}<h1>${esc(s.title||'Sin título')}</h1>${cur.id==='example'?'':'<span class="svd" id="svd"></span>'}
+  M.innerHTML=`<div class="tool">${drawer}<h1>${esc(s.title||'Sin título')}</h1>${cur.id==='example'?'':`<span class="seg lgt" id="lgT" title="Idioma de la canción">${['EN','ES'].map(v=>`<button data-v="${v}" class="${langOf(s)===v?'on':''}">${v}</button>`).join('')}</span><span class="svd" id="svd"></span>`}
    <span class="xp"><button class="ico" id="dn" aria-label="Bajar medio tono">−</button>
    <select id="tk" aria-label="Tono">${ki?keys.map((x,i)=>{const nn=semis(k,x);return `<option value="${nn}"${nn===n?' selected':''}>${x}${x===k?' (orig.)':''}</option>`}).join(''):'<option>—</option>'}</select>
    <button class="ico" id="up" aria-label="Subir medio tono">+</button></span>
@@ -744,6 +748,7 @@ function renderMain(){
    <button id="pdfB">PDF</button>${cur.id==='example'?'':'<button id="delB" class="ico" title="Eliminar canción" aria-label="Eliminar canción">🗑</button>'}<button class="pri" id="stB2">▶ Atril</button></div>
    <div class="content${edit?' ed':''}${edit&&narrow&&narrowShow==='pv'?' both':''}">${edit?editorHTML(s):''}<div class="pv${pvMode==='screen'&&p.fit?' fit':''}" id="pv"></div></div>`;
   bindDrawer();paintSave();
+  if($('#lgT'))$('#lgT').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;s.lang=b.dataset.v;persist('song',s);$('#lgT').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));renderList();toast(s.lang==='EN'?'Canción en inglés':'Canción en español')};
   $('#styS').onchange=e=>applyStyle(e.target.value);
   if($('#lgS'))$('#lgS').onchange=e=>{s.vl=e.target.value;persist('song',s);renderMain()};
   if($('#toSet'))$('#toSet').onchange=e=>{const v=e.target.value;if(!v)return;let st=S.sets[v];
@@ -1039,7 +1044,7 @@ function settingsDlg(){const p=P();
   $('#pOk').onclick=()=>{closeDlg();renderMain()};
 }
 function backup(){
-  const out=[];for(const s of songs()){out.push(`{title: ${s.title}}`);for(const [k,d] of [['artist','artist'],['key','key'],['bpm','tempo'],['time','time'],['singer','x_singer'],['notes','x_notes'],['transpose','x_transpose']])if(s[k])out.push(`{${d}: ${String(s[k]).replace(/\n/g,' ')}}`);if(s.aka)out.push(`{x_aka: ${s.aka}}`);if(s.alts&&s.alts.length){out.push(`{x_lang0: ${s.lang||'ES'}}`);if(s.vl)out.push(`{x_view: ${s.vl}}`)}out.push(s.body);for(const a of s.alts||[])out.push(`{x_lang: ${a.lang}}`+(a.title?`\n{x_title: ${a.title}}`:''),a.body);out.push('','{new_song}')}
+  const out=[];for(const s of songs()){out.push(`{title: ${s.title}}`);for(const [k,d] of [['artist','artist'],['key','key'],['bpm','tempo'],['time','time'],['singer','x_singer'],['notes','x_notes'],['transpose','x_transpose']])if(s[k])out.push(`{${d}: ${String(s[k]).replace(/\n/g,' ')}}`);if(s.aka)out.push(`{x_aka: ${s.aka}}`);if(s.lang)out.push(`{x_idioma: ${s.lang}}`);if(s.alts&&s.alts.length){out.push(`{x_lang0: ${s.lang||'ES'}}`);if(s.vl)out.push(`{x_view: ${s.vl}}`)}out.push(s.body);for(const a of s.alts||[])out.push(`{x_lang: ${a.lang}}`+(a.title?`\n{x_title: ${a.title}}`:''),a.body);out.push('','{new_song}')}
   for(const st of sets())out.push(`{x_setlist: ${st.name} | ${st.date||''} | ${st.items.map(it=>{const s=S.songs[it.songId];return s?s.title.replace(/[;=|]/g,' ')+'='+(it.key||''):''}).filter(Boolean).join('; ')}}`);
   const txt=out.join('\n');
   saveFile('atril-copia.txt',txt).then(()=>toast('Copia descargada')).catch(e=>toast(e&&e.code==='declined'?'Cancelado':'No se pudo descargar'));
@@ -1050,10 +1055,10 @@ function parseTxt(txt,fname){const out={songs:[],sets:[]};txt=String(txt).replac
   for(const chunk of txt.split(/^\{new_song\}\s*$/m)){
     for(const x of chunk.matchAll(/^\{x_setlist:\s*(.*?)\s*\|\s*(.*?)\s*\|\s*(.*)\}\s*$/gm))out.sets.push({name:x[1],date:x[2],items:x[3].split(';').map(p=>{const [t,k]=p.split('=');return {title:(t||'').trim(),key:(k||'').trim()}}).filter(x=>x.title)});
     const body=chunk.replace(/^\{x_setlist:.*\}\s*$/gm,'');const meta={};
-    const lines=body.split('\n');const keep=[];const alts=[];let tgt=keep;for(const l of lines){const lg=l.match(/^\{x_lang:\s*(.*?)\s*\}\s*$/);if(lg){const a={lang:lg[1].toUpperCase(),lines:[],title:''};alts.push(a);tgt=a.lines;continue}const xt=l.match(/^\{x_title:\s*(.*?)\s*\}\s*$/);if(xt&&alts.length){alts[alts.length-1].title=xt[1];continue}const d=l.match(/^\{(title|t|artist|key|tempo|time|x_singer|x_notes|x_transpose|x_lang0|x_view|x_aka):\s*(.*)\}\s*$/);if(d)meta[d[1]==='t'?'title':d[1]]=d[2];else tgt.push(l)}
+    const lines=body.split('\n');const keep=[];const alts=[];let tgt=keep;for(const l of lines){const lg=l.match(/^\{x_lang:\s*(.*?)\s*\}\s*$/);if(lg){const a={lang:lg[1].toUpperCase(),lines:[],title:''};alts.push(a);tgt=a.lines;continue}const xt=l.match(/^\{x_title:\s*(.*?)\s*\}\s*$/);if(xt&&alts.length){alts[alts.length-1].title=xt[1];continue}const d=l.match(/^\{(title|t|artist|key|tempo|time|x_singer|x_notes|x_transpose|x_lang0|x_view|x_aka|x_idioma):\s*(.*)\}\s*$/);if(d)meta[d[1]==='t'?'title':d[1]]=d[2];else tgt.push(l)}
     let b=keep.join('\n').trim();if(!meta.title||!b)continue;
     if(/\[[A-G][#b]?[^\]\s]*\]\S/.test(b)){const r=A.clean(b);b=r.body;if(!meta.key&&r.meta.key)meta.key=r.meta.key}
-    const s={title:meta.title.trim(),artist:meta.artist||'',key:meta.key||'',bpm:meta.tempo||'',time:meta.time||'',singer:meta.x_singer||'',notes:meta.x_notes||'',transpose:+meta.x_transpose||0,body:b};if(meta.x_aka)s.aka=meta.x_aka;
+    const s={title:meta.title.trim(),artist:meta.artist||'',key:meta.key||'',bpm:meta.tempo||'',time:meta.time||'',singer:meta.x_singer||'',notes:meta.x_notes||'',transpose:+meta.x_transpose||0,body:b};if(meta.x_aka)s.aka=meta.x_aka;if(/^(EN|ES)$/i.test(meta.x_idioma||''))s.lang=meta.x_idioma.toUpperCase();
     if(alts.length){s.lang=(meta.x_lang0||'ES').toUpperCase();s.alts=alts.map(x=>({lang:x.lang,title:x.title||'',body:x.lines.join('\n').trim()}));s.vl=meta.x_view||''}
     out.songs.push(s)}
   return out}
