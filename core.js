@@ -246,8 +246,15 @@ function respell(line,cl){
 }
 
 /* ---------- canonical body -> song model ---------- */
+// "G El es el León": a chord glued to the start of a lyric line goes up to the chord line
+function liftLead(L){const o=[];for(let i=0;i<L.length;i++){const l=L[i];const m=l.match(/^(\s*)(\S+)(\s+)(\S.*)$/);
+    if(m&&m[2]!=='A'&&parseChord(m[2])&&!chordLine(l)&&!headerOf(l.trim())&&annLine(l.trim())===null&&/[a-záéíóúñ]{2}/i.test(m[4])&&!parseChord((m[4].split(/\s+/)[0])||'')){
+      const col=m[1].length,lyr=m[1]+' '.repeat(m[2].length+m[3].length)+m[4];const p=o[o.length-1];
+      if(p!==undefined&&p.trim()&&chordLine(p)&&!headerOf(p.trim())&&!/\S/.test(p.slice(col,col+m[2].length+1))){const q=p.padEnd(col+m[2].length);o[o.length-1]=q.slice(0,col)+m[2]+q.slice(col+m[2].length);o.push(lyr);continue}
+      if(!(p!==undefined&&p.trim()&&chordLine(p))){o.push(' '.repeat(col)+m[2]);o.push(lyr);continue}}
+    o.push(l)}return o}
 function parseSong(body){
-  const L=String(body||'').split('\n');const secs=[];let cur=null;
+  const L=liftLead(String(body||'').split('\n'));const secs=[];let cur=null;
   // "//" around lyric lines = repeat; chords + "(para ir al coro)" after the lyrics = turnaround at the end of the line
   const openAt=new Set(),closeAt=new Map(),tailAt=new Map();
   for(let i=0;i<L.length;i++){const s=L[i].trim();if(!s||headerOf(s))continue;
