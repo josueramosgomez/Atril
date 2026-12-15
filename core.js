@@ -556,8 +556,21 @@ function buildBlocks(song,mode){
   for(const b of blocks){const p=out[out.length-1];
     if(p&&b.src&&p.src===b.src&&p.name===b.name&&(b.ref||(b.inst&&b.same&&p.inst))){p.reps+=b.reps;if(b.endChord)p.endChord=b.endChord,p.endLast=true;else p.endLast=false;continue}
     out.push(Object.assign({},b,{endLast:!!b.endChord}));}
-  return out;
+  return mode==='ultra'?ultraChords(out):out;
 }
+// Ultra: a chord progression is written once; when the following lines repeat it (in the same part,
+// or in a later part of the same kind) only their lyrics are shown
+function ultraChords(blocks){const seen=new Map();
+  return blocks.map(b=>{if(b.ref||b.inst||!b.items||!b.items.length)return b;
+    const lyr=b.items.filter(i=>i.k==='pair'||i.k==='tx');if(lyr.length<2)return b;
+    const key=i=>i.cl?i.cl.tk.filter(k=>k.c).map(k=>chordStr(k.c)).join(' '):'';const ks=lyr.map(key);if(ks.some(k=>!k))return b;
+    let per=0;for(let p=1;p<ks.length;p++){let ok=true;for(let i=p;i<ks.length;i++)if(ks[i]!==ks[i-p]){ok=false;break}if(ok){per=p;break}}
+    const pat=per?ks.slice(0,per).join('|'):ks.join('|');const base=(b.name.match(SEC_RE)||[''])[0].toLowerCase().replace(/[\s-]/g,'');
+    const prev=base&&seen.get(base+'#'+pat);if(base&&!prev)seen.set(base+'#'+pat,b.name);
+    const from=prev?0:per;if(!from&&!prev)return b;if(!prev&&from>=lyr.length)return b;
+    let n=0,first=true;const items=b.items.map(it=>{if(it.k!=='pair'&&it.k!=='tx')return it;const idx=n++;if(idx<from)return it;
+      const note=[it.cl&&it.cl.note,it.note].filter(Boolean).join(' · ');const o={k:'tx',t:(it.t||'').trim(),note:first?[prev?'acordes como '+prev:'mismos acordes',note].filter(Boolean).join(' · '):note};if(it.rg){o.rg=it.rg;o.rgEnd=it.rgEnd}if(it.ln!=null)o.ln=it.ln;first=false;return o});
+    return Object.assign({},b,{items})})}
 function chordOnly(s){return s.items.length>0&&s.items.some(i=>i.cl)&&!s.items.some(i=>(i.k==='pair'||i.k==='tx')&&(i.t||'').trim())}
 function findLast(s){for(let i=s.items.length-1;i>=0;i--){const it=s.items[i];if(it.cl){const cs=it.cl.tk.filter(k=>k.c);if(cs.length)return cs[cs.length-1].c}}return null}
 
