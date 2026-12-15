@@ -889,5 +889,68 @@ function tidy(raw,opt){const rep={dropped:0};const pre=preTidy(raw,rep);const r=
 // "Cordero y LeónEvan Craft" -> title + artist glued by the web page
 function splitGlued(t){const m=String(t||'').match(/^(.{3,}?[a-záéíóúñü)])([A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?:[\s&.,'-]+[A-ZÁÉÍÓÚÑ0-9][\wáéíóúñü.'-]*)*)$/);return m?[m[1].trim(),m[2].trim()]:null}
 function junkLine(t){t=String(t||'');return JUNK_SOFT.test(t)||JUNK_STRONG.test(t)}
-G.Atril={tidy,junkLine,splitGlued,stdLabel,inlineLabel,annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,keyShift,transposeBody,guessLang,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
+
+/* ---------- PDF text (items with x/y) -> chords-over-lyrics text ---------- */
+// items: [{s,x,y,w,h}] of one or more pages (y grows upwards inside a page; pages given in order with y offset already applied)
+function pdfToText(pages){
+  // pages: [[{s,x,y,w,h}]] ; stack them so the top of a page follows the bottom of the previous one
+  if(pages.length&&!Array.isArray(pages[0]))pages=[pages];const items=[];let bottom=null;
+  for(const pg of pages){const its0=pg.filter(i=>i.s!=null&&i.s!=='');if(!its0.length)continue;const top=Math.max(...its0.map(i=>i.y)),h=Math.max(...its0.map(i=>i.h||0))||11;
+    const shift=bottom==null?0:(bottom-h*2)-top;its0.forEach(i=>items.push(Object.assign({},i,{y:i.y+shift})));bottom=Math.min(...its0.map(i=>i.y+shift))}
+  const its=items;if(!its.length)return {text:'',title:''};
+  // group into lines by y
+  its.sort((a,b)=>b.y-a.y||a.x-b.x);const lines=[];
+  for(const it of its){const L=lines[lines.length-1];if(L&&Math.abs(L.y-it.y)<=Math.max(2,(it.h||10)*0.35))L.items.push(it);else lines.push({y:it.y,h:it.h||0,items:[it]})}
+  for(const L of lines){L.items.sort((a,b)=>a.x-b.x);L.h=Math.max(...L.items.map(i=>i.h||0));
+    // characters with their x position
+    const ch=[];let lastEnd=null;
+    for(const it of L.items){const str=it.s;if(!str)continue;const cw=str.length?(it.w||0)/str.length:0;
+      if(lastEnd!=null&&it.x-lastEnd>Math.max(1.5,cw*0.6)&&ch.length&&ch[ch.length-1].c!==' '&&str[0]!==' ')ch.push({c:' ',x:lastEnd});
+      for(let k=0;k<str.length;k++)ch.push({c:str[k],x:it.x+k*cw});lastEnd=it.x+(it.w||0)}
+    // collapse runs of spaces
+    L.ch=ch.filter((c,i)=>!(c.c===' '&&(i===0||ch[i-1].c===' ')));while(L.ch.length&&L.ch[L.ch.length-1].c===' ')L.ch.pop();
+    L.text=L.ch.map(c=>c.c).join('');
+    L.toks=[];let cur=null;L.ch.forEach((c,i)=>{if(c.c===' '){cur=null;return}if(!cur){cur={t:'',x:c.x};L.toks.push(cur)}cur.t+=c.c});
+    L.chord=L.toks.length>0&&L.toks.every(t=>parseChord(t.t)||/^[|\/x\d()-]+$/i.test(t.t))&&L.toks.some(t=>parseChord(t.t))}
+  const gaps=[];for(let i=1;i<lines.length;i++)gaps.push(lines[i-1].y-lines[i].y);
+  const sg=gaps.filter(g=>g>0).sort((a,b)=>a-b);const base=sg.length?sg[Math.floor(sg.length*0.3)]:12;
+  // title: first line clearly bigger than the rest
+  const hs=lines.map(l=>l.h).sort((a,b)=>a-b),hMed=hs[Math.floor(hs.length/2)]||10;let title='',start=0;
+  if(lines.length>1&&lines[0].h>hMed*1.4&&!lines[0].chord){title=lines[0].text.trim();start=1}
+  // entries: pair {lyr, ch:[{i,t}]} | raw text | '' (blank)
+  const ent=[];const isLab=t=>/^\[.*\]$/.test(t.trim())||!!headerOf(t.trim());
+  for(let i=start;i<lines.length;i++){const L=lines[i];
+    if(i>start&&lines[i-1].y-L.y>base*1.7&&ent.length&&ent[ent.length-1]!=='')ent.push('');
+    if(L.chord){const N=lines[i+1];
+      if(N&&!N.chord&&L.y-N.y<base*2.3&&N.ch.length&&!isLab(N.text)){
+        const xs=N.ch.map(c=>c.x),cw=(N.ch.length>1?(xs[xs.length-1]-xs[0])/(N.ch.length-1):5)||5;const ch=[];
+        for(const t of L.toks){let lo=0,hi=xs.length-1;while(lo<hi){const m=(lo+hi)>>1;if(xs[m]<t.x-0.5)lo=m+1;else hi=m}
+          let col=lo;if(t.x>xs[xs.length-1]+3)col=xs.length+Math.max(1,Math.round((t.x-xs[xs.length-1])/cw));ch.push({i:col,t:t.t})}
+        ent.push({lyr:N.text,ch});i++;continue}
+      ent.push(L.toks.map(t=>t.t).join('  '));continue}
+    const tk=L.toks.map(t=>t.t);const lab=tk.length>1&&tk.slice(1).every(t=>parseChord(t))&&/^[A-Za-zÁÉÍÓÚáéíóú]{3,}$/.test(tk[0])&&!parseChord(tk[0]);
+    if(isLab(L.text)||lab||!/[a-záéíóúñ]/i.test(L.text))ent.push(lab?tk[0]+'  '+tk.slice(1).join('  '):L.text);else ent.push({lyr:L.text,ch:[]})}
+  // lines that the PDF only wrapped (next one starts in lowercase) are joined, then cut again at the phrases
+  const KEEP=/^(ti|tu|tú|tus|te|dios|señor|jesús|jesus|cristo|espíritu|santo|padre|rey|él|su|sus|lord|god|you|your|he|his|i|holy|spirit|king|me)$/i;
+  const FUNC=/^(de|del|a|al|en|y|e|o|que|con|por|para|el|la|los|las|mi|mis|un|una|se|lo|le|the|to|of|and|my|in|on|a|an|is|for|with|no|tan|muy|más)$/i;
+  const outE=[];
+  for(let k=0;k<ent.length;k++){let e=ent[k];
+    if(typeof e!=='object'){outE.push(e);continue}
+    let lyr=e.lyr.replace(/\s+,/g,',').replace(/,(?=\S)/g,', '),ch=e.ch.slice();
+    while(typeof ent[k+1]==='object'&&/^[a-záéíóúñ¿¡]/.test(ent[k+1].lyr.trim())){const n=ent[++k];const off=lyr.length+1;
+      ch=ch.map(c=>c.i>=lyr.length?Object.assign({},c,{i:Math.min(c.i,lyr.length)}):c);lyr+=' '+n.lyr;n.ch.forEach(c=>ch.push({i:c.i+off,t:c.t}))}
+    // phrase cuts
+    const words=[];lyr.replace(/\S+/g,(w,at)=>{words.push({w,at})});const cuts=[0];
+    for(let w=1;w<words.length;w++){const prev=words[w-1].w,cur=words[w].w,segLen=words[w].at-cuts[cuts.length-1];
+      const punct=/[,.;:!?]$/.test(prev),cap=/^[A-ZÁÉÍÓÚÑ¿¡]/.test(cur)&&!KEEP.test(cur.replace(/[^\wáéíóúñ]/gi,''))&&!FUNC.test(prev.replace(/[^\wáéíóúñ]/gi,''));
+      const restLen=lyr.length-words[w].at;
+      if((punct||cap)&&segLen>=14&&restLen>=10)cuts.push(words[w].at)}
+    cuts.push(lyr.length+1);
+    for(let c=0;c<cuts.length-1;c++){const a=cuts[c],b=cuts[c+1],last=c===cuts.length-2;const seg=lyr.slice(a,b).trim();
+      const cs=ch.filter(x=>x.i>=a&&(x.i<b||last)).map(x=>({i:x.i-a,t:x.t}));
+      let line='';for(const x of cs){let col=x.i;if(line.length&&col<line.length+1)col=line.length+1;line=line.padEnd(col)+x.t}
+      if(line.trim())outE.push(line.replace(/\s+$/,''));outE.push(seg)}}
+  const out=outE;
+  return {text:(title?title+'\n':'')+out.join('\n'),title}}
+G.Atril={pdfToText,tidy,junkLine,splitGlued,stdLabel,inlineLabel,annLine,melLine,trMel,parseChord,chordStr,trChord,useFlats,trKey,keyInfo,keyName,KEY_MAJ,KEY_MIN,chordLine,headerOf,clean,parseSong,detectKey,buildBlocks,pairSong,normRep,spellKey,beatsOff,chordRows,keyShift,transposeBody,guessLang,adoptChords,segs,layoutPages,parseSetText,matchSong,norm,isMinor};
 })(typeof window!=='undefined'?window:globalThis);

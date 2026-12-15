@@ -89,6 +89,7 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 main{display:flex;flex-direction:column;min-height:0;height:100%}
 .tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--side)}
 .tool .sp{flex:1}
+.ipdf{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px}.ipdf .btn{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-weight:700;cursor:pointer;white-space:nowrap}.ipdf .note{flex:1;min-width:180px;margin:0}
 .ilg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 8px}.ilg .gl{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
 .lgsw button{min-height:36px;padding:0 12px;font-weight:700}.seg.lgsw button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .editor .f>.lgsw{align-self:flex-start}
@@ -605,7 +606,7 @@ const EN={'1 columna':'1 column','1 columna en 1 hoja':'1 column on 1 page','2 c
 'Tocar o quitar':'Play or remove','Tono':'Key','Tono original':'Original key','Tu biblioteca está vacía. Pega primero alguna canción con ＋ en Canciones.':'Your library is empty. First paste a song with ＋ in Songs.','Tu biblioteca está vacía. Pulsa ＋ y pega la letra con acordes de cualquier web.':'Your library is empty. Tap ＋ and paste lyrics with chords from any website.',
 'Título':'Title','Varias hojas, letra grande':'Several pages, large text','Ver ejemplo':'See example','Ver hoja':'View sheet','Volver a la original':'Back to the original','Vuelve a ser la canción original':'It is the original song again','¿Seguro?':'Are you sure?',
 '♪ Añadir melodía':'♪ Add melody','✎ Anotaciones del setlist (ensayo, quién dirige, transiciones…)':'✎ Setlist notes (rehearsal, who leads, transitions…)','✎ Añadir anotación':'✎ Add note','✎ Editar':'✎ Edit','✎ Nota para esta canción en el set (ej.: empieza solo el piano)':'✎ Note for this song in the set (e.g. piano starts alone)',
-'✕ Salir':'✕ Exit','✨ Mejorar formato':'✨ Improve format','⬇ Descargar PDF':'⬇ Download PDF','Más opciones':'More options','✂ Ajustar':'✂ Adjust','✓ Añadida':'✓ Added','＋ Añadir':'＋ Add','Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.':'Connect your Google account to save the library in your Drive and see it on all your devices.',
+'✕ Salir':'✕ Exit','✨ Mejorar formato':'✨ Improve format','⬇ Descargar PDF':'⬇ Download PDF','Más opciones':'More options','Este texto viene sin saltos de línea (copiado de un PDF): así no se sabe dónde va cada acorde. Usa 📄 Abrir PDF con el archivo original.':'This text has no line breaks (copied from a PDF): there is no way to know where each chord goes. Use 📄 Open PDF with the original file.','📄 Abrir PDF':'📄 Open PDF','Si la canción está en un PDF, ábrelo aquí: copiar y pegar desde un PDF descoloca los acordes.':'If the song is in a PDF, open it here: copying and pasting from a PDF misplaces the chords.','Leyendo el PDF…':'Reading the PDF…','PDF leído: revisa el texto y pulsa Convertir y guardar':'PDF read: check the text and tap Convert and save','✂ Ajustar':'✂ Adjust','✓ Añadida':'✓ Added','＋ Añadir':'＋ Add','Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.':'Connect your Google account to save the library in your Drive and see it on all your devices.',
 'Puedes descargar todo en un solo archivo de texto con formato ChordPro, y volver a cargarlo aquí cuando quieras.':'You can download everything in a single ChordPro text file and load it back here whenever you want.',
 'Conectado: tu biblioteca se guarda en el archivo atril-biblioteca.json de tu Drive y se sincroniza sola en todos los dispositivos donde entres con la misma cuenta.':'Connected: your library is saved in the file atril-biblioteca.json in your Drive and syncs by itself on every device where you sign in with the same account.',
 'Tus canciones se guardan online en tu cuenta de Claude, como texto plano (unos pocos KB por canción).':'Your songs are saved online in your Claude account as plain text (a few KB per song).','EN · Inglés':'EN · English','ES · Español':'ES · Spanish','Vista previa':'Preview','Setlist':'Setlist','Espacio':'Space','Biblioteca y copias':'Library and backups',
@@ -1024,9 +1025,16 @@ function mergeDlg(s){const others=songs().filter(x=>x.id!==s.id);if(!others.leng
 }
 
 /* ---------- import ---------- */
+// read a PDF with pdf.js (loaded only when needed) and rebuild the chords over the lyrics from the positions of the text
+let pdfLibP=null;
+function loadPdfLib(){if(pdfLibP)return pdfLibP;pdfLibP=new Promise((ok,ko)=>{if(window.pdfjsLib)return ok(window.pdfjsLib);const sc=document.createElement('script');sc.src='pdf.min.js';sc.onload=()=>{const L=window.pdfjsLib;if(!L)return ko(new Error('pdf.js'));L.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';ok(L)};sc.onerror=()=>{pdfLibP=null;ko(new Error('pdf.js'))};document.head.appendChild(sc)});return pdfLibP}
+async function readPdfSong(file){const L=await loadPdfLib();const data=new Uint8Array(await file.arrayBuffer());const doc=await L.getDocument({data}).promise;const pages=[];
+  for(let i=1;i<=doc.numPages;i++){const pg=await doc.getPage(i);const tc=await pg.getTextContent();pages.push(tc.items.filter(it=>it.str!==undefined).map(it=>({s:it.str,x:it.transform[4],y:it.transform[5],w:it.width,h:it.height})))}
+  return A.pdfToText(pages).text}
 function importDlg(prefill,after){
   dlg(`<h2>Pegar canción</h2><p class="note">Copia la página de acordes entera o solo la canción, de cualquier web. También vale ChordPro ([C]acordes en línea) y cifrado latino (Do Re Mi): se pasa a americano.</p>
   <div class="ilg"><span class="gl">Idioma de la canción</span><span class="seg lgsw" id="iL"><button data-v="ES">ES · Español</button><button data-v="EN">EN · Inglés</button></span></div>
+  <div class="ipdf"><label class="btn" id="iPdfL">📄 Abrir PDF<input type="file" id="iPdf" accept="application/pdf,.pdf" hidden></label><span class="note">Si la canción está en un PDF, ábrelo aquí: copiar y pegar desde un PDF descoloca los acordes.</span></div>
   <textarea id="iT" placeholder="Pega aquí…" spellcheck="false"></textarea><div id="iR"></div>
   <div class="acts"><button id="iC">Cancelar</button><button class="pri" id="iGo">Convertir y guardar</button></div>`);
   setTimeout(()=>$('#iT').focus(),50);
@@ -1035,7 +1043,11 @@ function importDlg(prefill,after){
   $('#iL').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;iLang=b.dataset.v;iTouched=true;paintL()};
   $('#iT').addEventListener('input',()=>{if(iTouched)return;const g=A.guessLang($('#iT').value);if(g==='EN'||g==='ES'){iLang=g;paintL()}});
   $('#iC').onclick=closeDlg;
+  $('#iPdf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const T=$('#iT');T.value='Leyendo el PDF…';
+    try{const txt=await readPdfSong(f);if(!txt.trim())throw new Error('vacío');T.value=txt;T.dispatchEvent(new Event('input'));toast('PDF leído: revisa el texto y pulsa Convertir y guardar',5000)}
+    catch(err){T.value='';toast('No pude leer ese PDF'+(err&&err.message==='vacío'?': parece una imagen escaneada, sin texto':''),6000)}};
   $('#iGo').onclick=()=>{const raw=$('#iT').value;if(!raw.trim()){toast('Pega primero el texto');return}
+    {const nl=(raw.match(/\n/g)||[]).length,ch=raw.split(/\s+/).filter(t=>A.parseChord(t)).length;if(nl<3&&raw.length>250&&ch>=6){toast('Este texto viene sin saltos de línea (copiado de un PDF): así no se sabe dónde va cada acorde. Usa 📄 Abrir PDF con el archivo original.',9000);return}}
     const r=A.tidy(raw,{light:true});
     const s={id:uid('s'),title:r.meta.title||(prefill&&prefill.title)||'Sin título',artist:r.meta.artist||'',key:r.meta.key||'',bpm:r.meta.bpm||'',time:r.meta.time||'',singer:'',notes:r.meta.capo?'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':''):'',transpose:0,body:r.body,lang:iLang};
     S.songs[s.id]=s;persist('song',s);closeDlg();tab='songs';
