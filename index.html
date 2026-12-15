@@ -89,7 +89,10 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 main{display:flex;flex-direction:column;min-height:0;height:100%}
 .tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--side)}
 .tool .sp{flex:1}
-.uisw button{min-height:38px;padding:0 12px;font-weight:700}.uisw button.on{background:var(--acc);color:#fff}
+.ilg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 8px}.ilg .gl{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.lgsw button{min-height:36px;padding:0 12px;font-weight:700}.seg.lgsw button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.editor .f>.lgsw{align-self:flex-start}
+.uisw button{min-height:38px;padding:0 12px;font-weight:700}.seg.uisw button.on{background:var(--acc);color:#fff}
 .sgs{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .sg{border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
 .sg>summary{cursor:pointer;padding:12px 14px;font-weight:700;font-size:15px;list-style:none;display:flex;justify-content:space-between;align-items:center}
@@ -923,7 +926,7 @@ function delSong(s){const n=Object.values(S.sets).filter(st=>st.items.some(i=>i.
     for(const st of Object.values(S.sets)){const l=st.items.length;st.items=st.items.filter(i=>i.songId!==s.id);if(st.items.length!==l)persist('set',st)}
     remove('song',s.id);cur=null;renderList();renderMain();toast('Canción eliminada')})}
 function editorHTML(s){if(edFor!==s.id||!langs(s).includes(edL)){edFor=s.id;edL=langs(s)[0]}const L=langs(s),isAlt=edL!==L[0];return `<div class="editor">
-  <div class="row"><label class="f">Título<input id="eT" value="${esc(s.title)}"></label></div>
+  <div class="row"><label class="f">Título<input id="eT" value="${esc(s.title)}"></label><div class="f"><span>Idioma</span><span class="seg lgsw" id="eLg">${['ES','EN'].map(v=>`<button data-v="${v}" class="${langOf(s)===v?'on':''}">${v==='EN'?'EN · Inglés':'ES · Español'}</button>`).join('')}</span></div></div>
   <div class="row"><label class="f">Artista<input id="eA" value="${esc(s.artist||'')}"></label><label class="f">Tono original<input id="eK" value="${esc(s.key||'')}" placeholder="${esc(A.detectKey(A.parseSong(s.body))||'—')}"></label>
   <label class="f">BPM<input id="eB" inputmode="numeric" value="${esc(s.bpm||'')}"></label><label class="f">Compás<input id="eC" value="${esc(s.time||'')}" placeholder="4/4"></label></div>
   <div class="row"><label class="f">Quién canta<input id="eS" value="${esc(s.singer||'')}"></label></div>
@@ -935,6 +938,7 @@ function editorHTML(s){if(edFor!==s.id||!langs(s).includes(edL)){edFor=s.id;edL=
 function bindEditor(s){
   let t;const upd=()=>{s.title=$('#eT').value;s.artist=$('#eA').value;s.key=$('#eK').value.trim();s.bpm=$('#eB').value.trim();s.time=$('#eC').value.trim();s.singer=$('#eS').value;s.notes=$('#eN').value;if(edL===langs(s)[0])s.body=$('#eBody').value;else{const a=s.alts.find(a=>a.lang===edL);if(a)a.body=$('#eBody').value}
     persist('song',s);clearTimeout(t);t=setTimeout(()=>{renderPreview();renderList();$('.tool h1').textContent=s.title||'Sin título'},180)};
+  $('#eLg').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;s.lang=b.dataset.v;persist('song',s);$('#eLg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));const t=$('#lgT');if(t)t.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v===s.lang));renderList()};
   ['#eT','#eA','#eK','#eB','#eC','#eS','#eN','#eBody'].forEach(id=>$(id).addEventListener('input',upd));
   const ins=(pre)=>{const ta=$('#eBody'),v=ta.value,p0=ta.selectionStart;const le=v.indexOf('\n',p0);const at=le<0?v.length:le;const txt='\n'+pre;ta.value=v.slice(0,at)+txt+v.slice(at);ta.focus();ta.selectionStart=ta.selectionEnd=at+txt.length;upd()};
   if($('.editor .lgt'))$('.editor .lgt').onclick=e=>{const b=e.target.closest('[data-l]');if(b){edL=b.dataset.l;renderMain()}};
@@ -1022,13 +1026,18 @@ function mergeDlg(s){const others=songs().filter(x=>x.id!==s.id);if(!others.leng
 /* ---------- import ---------- */
 function importDlg(prefill,after){
   dlg(`<h2>Pegar canción</h2><p class="note">Copia la página de acordes entera o solo la canción, de cualquier web. También vale ChordPro ([C]acordes en línea) y cifrado latino (Do Re Mi): se pasa a americano.</p>
+  <div class="ilg"><span class="gl">Idioma de la canción</span><span class="seg lgsw" id="iL"><button data-v="ES">ES · Español</button><button data-v="EN">EN · Inglés</button></span></div>
   <textarea id="iT" placeholder="Pega aquí…" spellcheck="false"></textarea><div id="iR"></div>
   <div class="acts"><button id="iC">Cancelar</button><button class="pri" id="iGo">Convertir y guardar</button></div>`);
   setTimeout(()=>$('#iT').focus(),50);
+  // language of the new song: the user decides with the switch; until they touch it, it follows the pasted lyrics
+  let iLang=lgF==='EN'?'EN':'ES',iTouched=!!lgF;const paintL=()=>$('#iL').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===iLang));paintL();
+  $('#iL').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;iLang=b.dataset.v;iTouched=true;paintL()};
+  $('#iT').addEventListener('input',()=>{if(iTouched)return;const g=A.guessLang($('#iT').value);if(g==='EN'||g==='ES'){iLang=g;paintL()}});
   $('#iC').onclick=closeDlg;
   $('#iGo').onclick=()=>{const raw=$('#iT').value;if(!raw.trim()){toast('Pega primero el texto');return}
     const r=A.tidy(raw,{light:true});
-    const s={id:uid('s'),title:r.meta.title||(prefill&&prefill.title)||'Sin título',artist:r.meta.artist||'',key:r.meta.key||'',bpm:r.meta.bpm||'',time:r.meta.time||'',singer:'',notes:r.meta.capo?'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':''):'',transpose:0,body:r.body};
+    const s={id:uid('s'),title:r.meta.title||(prefill&&prefill.title)||'Sin título',artist:r.meta.artist||'',key:r.meta.key||'',bpm:r.meta.bpm||'',time:r.meta.time||'',singer:'',notes:r.meta.capo?'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':''):'',transpose:0,body:r.body,lang:iLang};
     S.songs[s.id]=s;persist('song',s);closeDlg();tab='songs';
     if(after)after(s);else{$('#side').classList.remove('open');cur={t:'song',id:s.id};edit=true;narrowShow='edit';renderList();renderMain()}
     toast(`Detecté ${r.report.sections} secciones, ${r.report.chords} acordes, tono ${s.key||'?'}${r.report.dropped?`. Quité ${r.report.dropped} líneas de la web`:''}${r.report.latin?'. Pasé el cifrado latino a americano':''}.`,5000)};
