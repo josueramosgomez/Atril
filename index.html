@@ -89,6 +89,7 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 main{display:flex;flex-direction:column;min-height:0;height:100%}
 .tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--side)}
 .tool .sp{flex:1}
+.uisw button{min-height:38px;padding:0 12px;font-weight:700}.uisw button.on{background:var(--acc);color:#fff}
 .sgs{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .sg{border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
 .sg>summary{cursor:pointer;padding:12px 14px;font-weight:700;font-size:15px;list-style:none;display:flex;justify-content:space-between;align-items:center}
@@ -291,7 +292,7 @@ button{border-radius:12px}
     <div class="sbar"><input id="q" placeholder="Buscar…" aria-label="Buscar"><button class="pri" id="addBtn" title="Nueva">＋</button></div>
     <div class="lgf" id="lgf" role="group" aria-label="Idioma"></div>
     <div class="list" id="list"></div>
-    <div style="padding:8px 12px;border-top:1px solid var(--line);display:flex;gap:6px"><button id="setBtn" style="flex:1">⚙ Ajustes</button></div>
+    <div style="padding:8px 12px;border-top:1px solid var(--line);display:flex;gap:6px"><button id="setBtn" style="flex:1">⚙ Ajustes</button><span class="seg notr uisw" id="uiSw" role="group" aria-label="Idioma / Language"><button data-v="es">ES</button><button data-v="en">EN</button></span></div>
   </aside>
   <main id="main"></main>
 </div>
@@ -626,7 +627,7 @@ function trNode(root){if(!root)return;if(root.nodeType===3){const p=root.parentE
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{acceptNode:n=>n.nodeType===1&&(n.matches('.sheet,svg,textarea'))?(n.tagName==='TEXTAREA'&&trEl(n),NodeFilter.FILTER_REJECT):NodeFilter.FILTER_ACCEPT});
   let n;while(n=w.nextNode()){if(n.nodeType===1){trEl(n);continue}const p=n.parentElement;if(p&&p.closest(NO_TR))continue;const t=trT(n.nodeValue);if(t!==n.nodeValue)n.nodeValue=t}}
 let langObs=null,langWas=null;
-function applyLang(){const en=P().ui==='en';document.documentElement.lang=en?'en':'es';
+function applyLang(){const en=P().ui==='en';const sw=document.getElementById('uiSw');if(sw)sw.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===(en?'en':'es')));document.documentElement.lang=en?'en':'es';
   if(!en){if(langObs){langObs.disconnect();langObs=null}if(langWas==='en')location.reload();langWas='es';return}
   langWas='en';trNode(document.body);if(!langObs){langObs=new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trNode(m.target);else m.addedNodes.forEach(trNode)}});langObs.observe(document.body,{childList:true,subtree:true,characterData:true})}}
 function applyPrefs(){
@@ -836,6 +837,7 @@ $('#tSongs').onclick=()=>{tab='songs';renderList()};$('#tSets').onclick=()=>{tab
 $('#q').oninput=renderList;
 $('#lgf').onclick=e=>{const b=e.target.closest('[data-lg]');if(!b)return;setLgF(b.dataset.lg);renderList()};
 $('#addBtn').onclick=()=>{if(tab==='songs')importDlg();else newSet()};
+$('#uiSw').onclick=e=>{const b=e.target.closest('[data-v]');if(!b||(P().ui||'es')===b.dataset.v)return;P().ui=b.dataset.v;persist('prefs',P());applyLang();renderList();renderMain()};
 $('#setBtn').onclick=()=>{$('#side').classList.remove('open');settingsDlg()};
 document.addEventListener('click',()=>{const m=$('#moreM');if(m)m.classList.remove('on')});
 // tapping the song area closes the library drawer on phones
