@@ -533,17 +533,14 @@ function pickFit(draw,MIN,mode){const force=!!P().force1;
   for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;if(r.ok&&r.s>=MIN)return {m,fit:true}}
   const r=draw('full');if(force){forceFit(r.box,r.sheet);return {m:'full',fit:true}}return {m:'full',fit:false}}
 // what the Atril will show on this device: format and number of pages (measured off screen)
-const planC=new Map();
+const planC=new Map(),layC=new Map();
 const planKey=(v,n)=>[v.id,v.body,v._simp||'',JSON.stringify(v._hide||[]),n,P().simp,!!P().force1,P().style,P().font,P().acc,P().showAnn,P().showMel,innerWidth,innerHeight,fontReady()].join('\u0001');
 function atrilPlan(v,n){const st=$('#stage');if(st.classList.contains('on'))return null;
   const key=planKey(v,n);
   if(planC.has(key))return planC.get(key);if(planC.size>60)planC.clear();const res=atrilPlan0(v,n);if(res&&fontReady())planC.set(key,res);return res}
 function atrilPlan0(v,n){const st=$('#stage');const B=$('#stB');st.classList.add('on','meas');
-  try{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(v,n)}</div>`;
-    const draw=m=>{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(Object.assign({},v,{_simp:m}),n)}</div>`;return fitSheet(B,$('#stS'),true)};
-    const MIN=Math.min(16,Math.max(13,B.clientWidth/60));const f=pickFit(draw,MIN,rawMode(v));if(!f)return null;
-    const pg=f.fit?1:paginate(B,$('#stS'),MIN).n;return {m:f.m,n:pg}}
-  finally{B.innerHTML='';st.classList.remove('on','meas')}}
+  try{const x={it:{n,note:''},v};const L=stLayout(B,x,false);if(!L)return null;if(fontReady())layC.set(layKey(B,x),L);return {m:L.m,n:L.n}}
+  finally{B.innerHTML='';B.style.overflow='';st.classList.remove('on','meas')}}
 const DENS=['full','ident','compact','ultra','chords'];
 function denShow(m,n){const L=$('#dLbl'),R=$('#dR'),G=$('#dPg');if(!L)return;const auto=P().simp==='auto';L.textContent=auto?'Auto · '+MODE_NAME(m):MODE_NAME(m);R.value=Math.max(0,DENS.indexOf(m));G.textContent=n>1?n+' hojas':'1 hoja';G.classList.toggle('two',n>1)}
 const MODE_NAME=m=>(MODES.find(x=>x[0]===m)||['',''])[1];
@@ -620,12 +617,12 @@ function maxFont(sheet,fits,lo,hi,H){sheet.style.height='auto';sheet.style.fontS
   if(at(g)){lo=g;for(;;){const u=Math.min(hi,lo*1.25);if(u<=lo+0.01)return lo;if(at(u))lo=u;else{hi=u;break}}}
   else{hi=g;for(;;){const d=Math.max(lo,hi*0.8);if(d<=lo+0.01){if(!at(lo))return null;break}if(at(d)){lo=d;break}hi=d}}
   while(hi-lo>Math.max(0.4,lo*0.03)){const m=(lo+hi)/2;if(at(m))lo=m;else hi=m}sheet.style.fontSize=lo+'px';return lo}
-function fitSheet(box,sheet,strict){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.remove('nc'));sheet.classList.remove('paged');sheet.style.columnFill='balance';if(strict)sheet.style.transform=''
+function fitSheet(box,sheet,strict,minS){sheet.querySelectorAll('.g.nc').forEach(g=>g.classList.remove('nc'));sheet.classList.remove('paged');sheet.style.columnFill='balance';if(strict)sheet.style.transform=''
   const H=box.clientHeight,W=box.clientWidth;if(!H||!W)return null;
   sheet.style.height=H+'px';
   const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;
   const tryC=strict?(W>=1150?[1,2,3]:W>=560?[1,2,3]:[1,2]):P().cols==='auto'?(W>=1150?[1,2,3]:W>=640?[1,2]:[1]):[+P().cols];
-  let best=null;const L0=strict?7:9;
+  let best=null;const L0=minS||(strict?7:9);
   for(const c of tryC){sheet.style.columnCount=c;const lo=maxFont(sheet,fits,L0,56,H);
     if(lo==null){if(!best||best.over)best={c,s:L0,over:1};continue}
     if(!best||best.over||lo>best.s*(c>1?1.12:1))best={c,s:lo}}
@@ -827,7 +824,7 @@ function renderPreview(){
       // same rule as the Atril: one screen if it is readable, otherwise pages, never scrolling
       const auto=rawMode(s)==='auto';
       const run=()=>{sh.style.transform='';const MIN=Math.min(15,Math.max(12,box.clientWidth/60));pg.n=1;const ap=atrilPlan(s,n);
-        const f=pickFit(m=>{sh.innerHTML=sheetHTML(Object.assign({},s,{_simp:m}),n);return fitSheet(box,sh,true)},MIN,auto?(ap?ap.m:'auto'):modeOf(s));if(!f)return;
+        const f=pickFit(m=>{sh.innerHTML=sheetHTML(Object.assign({},s,{_simp:m}),n);return fitSheet(box,sh,true,MIN)},MIN,auto?(ap?ap.m:'auto'):modeOf(s));if(!f)return;
         if(!f.fit){const q=paginate(box,sh,MIN);pg.n=q.n;pg.step=q.step}show();if(ap)denShow(ap.m,ap.n)};
       ro=layoutLoop(pv,run)}else{const sh=$('#sh'),run=()=>fixWraps(sh);run();ro=new ResizeObserver(run);ro.observe(pv);ensureFont().then(run)}
   }else{
@@ -1016,7 +1013,10 @@ function adjDlg(st,i){const it=st.items[i],s=S.songs[it.songId];if(!s)return;let
 let stL=[],stI=0,stRO=null,stAuto='';
 let wakeL=null;function wake(on){try{if(on&&navigator.wakeLock&&!wakeL)navigator.wakeLock.request('screen').then(l=>{wakeL=l;l.addEventListener('release',()=>{wakeL=null})}).catch(()=>{});if(!on&&wakeL){wakeL.release().catch(()=>{});wakeL=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#stage').classList.contains('on'))wake(true)});
-function stageOpen(list,i){stL=list.filter(x=>getSong(x.id));if(!stL.length)return;stI=i;$('#stage').classList.add('on');wake(true);try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}stageRender()}
+function stageOpen(list,i){stL=list.filter(x=>getSong(x.id));if(!stL.length)return;stI=i;$('#stage').classList.add('on');wake(true);
+  // lay out once, at the final (full screen) size
+  let done=false;const go=()=>{if(done)return;done=true;stageRender()};let fs=null;try{fs=document.fullscreenElement?null:document.documentElement.requestFullscreen?.()}catch(e){}
+  if(fs&&fs.then){fs.then(()=>requestAnimationFrame(go),go);setTimeout(go,350)}else go()}
 // song too long for one screen: pages side by side, like the PDF, turned with the buttons
 function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;let c=W>=1150?3:W>=560?2:1;
   sheet.style.height=H+'px';sheet.style.columnFill='auto';sheet.classList.add('paged');
@@ -1028,23 +1028,37 @@ function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;let c=W>=1
   sheet.style.fontSize=MIN+'px';fixWraps(sheet);const n0=pages();let lo=MIN,hi=Math.min(40,MIN*2);
   while(hi-lo>Math.max(0.4,lo*0.03)){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(pages()<=n0)lo=m;else hi=m}
   sheet.style.fontSize=lo+'px';fixWraps(sheet);return {n:pages(),step:cw()+gap()}}
-function stageRender(keepPg){const it=stL[stI],s=getSong(it.id);
+// layout of one song in a stage-sized box: computed once, kept, and replayed instantly
+function stItem(k){const it=stL[k];if(!it)return null;const s=getSong(it.id);if(!s)return null;return {it,s,v:ovl(vs(s,it.v),it.ov)}}
+const layKey=(B,x)=>planKey(x.v,x.it.n)+'\u0001'+(x.it.note||'')+'\u0001'+B.clientWidth+'x'+B.clientHeight;
+const stHTML=(x,m,id)=>`<div class="sheet"${id?' id="stS"':''} ${sheetAttrs()}>${sheetHTML(Object.assign({},x.v,{_simp:m}),x.it.n,x.it.note)}</div>`;
+function stLayout(B,x,id){const order=MODES.map(m=>m[0]),mode=rawMode(x.v),m0=Math.max(0,order.indexOf(mode));
+  const MIN=Math.min(16,Math.max(13,B.clientWidth/60));
+  const draw=m=>{B.innerHTML=stHTML(x,m,id);return fitSheet(B,B.firstElementChild,true,MIN)};const f=pickFit(draw,MIN,mode==='auto'?'auto':order[m0]);if(!f)return null;
+  const sh=B.firstElementChild;let n=1,step=0;if(!f.fit){const pg=paginate(B,sh,MIN);n=pg.n;step=pg.step}
+  return {m:f.m,auto:mode==='auto',n,step,cc:sh.style.columnCount,fs:sh.style.fontSize,cf:sh.style.columnFill,h:sh.style.height,paged:sh.classList.contains('paged'),ov:B.style.overflow}}
+function stApply(B,x,L){B.innerHTML=stHTML(x,L.m,true);const sh=B.firstElementChild;sh.style.columnCount=L.cc;sh.style.fontSize=L.fs;sh.style.columnFill=L.cf;sh.style.height=L.h;sh.classList.toggle('paged',L.paged);B.style.overflow=L.ov;fixWraps(sh)}
+// while the musician plays, lay out the next (and previous) song in a hidden box of the same size
+let preT=null;
+function stPrefetch(){clearTimeout(preT);preT=setTimeout(()=>{if(!$('#stage').classList.contains('on'))return;const B=$('#stB');
+  for(const k of [stI+1,stI-1]){const x=stItem(k);if(!x)continue;let M=$('#stM');if(!M){M=document.createElement('div');M.id='stM';M.className='stbody'}
+    M.style.cssText=`position:absolute;left:0;top:${B.offsetTop}px;width:${B.clientWidth}px;height:${B.clientHeight}px;flex:none;visibility:hidden;pointer-events:none;overflow:hidden`;if(!M.parentNode)$('#stage').appendChild(M);
+    const key=layKey(M,x);if(layC.has(key))continue;const L=stLayout(M,x,false);M.innerHTML='';if(L&&fontReady()){if(layC.size>80)layC.clear();layC.set(key,L)}
+    preT=setTimeout(stPrefetch,50);return}},400)}
+function stageRender(keepPg){const x=stItem(stI),it=x.it,s=x.s;
   stTitle(s);$('#stK').textContent=A.trKey(songKey(s),it.n)||'';
   $('#stP').disabled=stI===0;$('#stN').disabled=stI===stL.length-1;
-  const B=$('#stB'),v=ovl(vs(s,it.v),it.ov),order=MODES.map(m=>m[0]),m0=Math.max(0,order.indexOf(rawMode(v)));
+  const B=$('#stB');
   // the whole song on one screen at a size a musician can read from the stand; if it does not fit, pages (never scrolling)
-  const draw=m=>{B.innerHTML=`<div class="sheet" id="stS" ${sheetAttrs()}>${sheetHTML(Object.assign({},v,{_simp:m}),it.n,it.note)}</div>`;return fitSheet(B,$('#stS'),true)};
-  const MIN=Math.min(16,Math.max(13,B.clientWidth/60));
   const setPg=()=>{const sh=$('#stS');stPg.i=Math.max(0,Math.min(stPg.i,stPg.n-1));if(sh)sh.style.transform=stPg.n>1?`translateX(${-stPg.i*stPg.step}px)`:'';
     stTitle(s,(stAuto?` · ${stAuto}`:'')+(stPg.n>1?` · pág. ${stPg.i+1}/${stPg.n}`:''));
     $('#stPg').textContent=`Página ${stPg.i+1} de ${stPg.n}`;$('#stPg').classList.toggle('on',stPg.n>1);$('#stP').disabled=stI===0&&stPg.i===0;$('#stN').disabled=stI===stL.length-1&&stPg.i>=stPg.n-1};
-  stSetPg=setPg;if(!keepPg)stPg={i:0,n:1,step:0};
-  const auto=rawMode(v)==='auto';stAuto='';
-  const run=()=>{stPg.n=1;const pc=auto?planC.get(planKey(v,it.n)):null;const f=pickFit(draw,MIN,pc?pc.m:auto?'auto':order[m0]);if(!f)return;stAuto=auto&&f.m!=='full'?MODE_NAME(f.m):'';
-    if(f.fit){setPg();return}
-    const pg=paginate(B,$('#stS'),MIN);stPg.n=pg.n;stPg.step=pg.step;setPg()};
+  stSetPg=setPg;if(!keepPg)stPg={i:0,n:1,step:0};stAuto='';
+  const run=()=>{if(!B.clientWidth||!B.clientHeight)return;const key=layKey(B,x);let L=layC.get(key);
+    if(L)stApply(B,x,L);else{L=stLayout(B,x,true);if(!L)return;if(fontReady()){if(layC.size>80)layC.clear();layC.set(key,L)}}
+    stAuto=L.auto&&L.m!=='full'?MODE_NAME(L.m):'';stPg.n=L.n;stPg.step=L.step;setPg();stPrefetch()};
   if(stRO)stRO.disconnect();stRO=layoutLoop(B,run)}
-function stageClose(){$('#stage').classList.remove('on');wake(false);if(stRO)stRO.disconnect();try{document.fullscreenElement&&document.exitFullscreen().catch(()=>{})}catch(e){}}
+function stageClose(){clearTimeout(preT);$('#stage').classList.remove('on');wake(false);if(stRO)stRO.disconnect();try{document.fullscreenElement&&document.exitFullscreen().catch(()=>{})}catch(e){}}
 $('#stX').onclick=stageClose;$('#stP').onclick=()=>{if(stPg.i>0){stPg.i--;stSetPg();return}if(stI>0){stI--;stageRender()}};$('#stN').onclick=()=>{if(stPg.i<stPg.n-1){stPg.i++;stSetPg();return}if(stI<stL.length-1){stI++;stageRender()}};let stPg={i:0,n:1,step:0},stSetPg=()=>{};
 $('#stUp').onclick=()=>{stL[stI].n=((stL[stI].n+1+5)%12+12)%12-5;stageRender()};$('#stDn').onclick=()=>{stL[stI].n=((stL[stI].n-1+5)%12+12)%12-5;stageRender()};
 document.addEventListener('keydown',e=>{if(!$('#stage').classList.contains('on'))return;
