@@ -89,6 +89,23 @@ aside{background:var(--side);border-right:1px solid var(--line);display:flex;fle
 main{display:flex;flex-direction:column;min-height:0;height:100%}
 .tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--side)}
 .tool .sp{flex:1}
+.sgs{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.sg{border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
+.sg>summary{cursor:pointer;padding:12px 14px;font-weight:700;font-size:15px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.sg>summary::-webkit-details-marker{display:none}.sg>summary::after{content:'▾';color:var(--mut);transition:transform .2s}.sg[open]>summary::after{transform:rotate(180deg)}
+.sg[open]>summary{border-bottom:1px solid var(--line)}.sgb{padding:4px 14px 14px}.sgb>h4:first-child{margin-top:8px}
+.tool2{display:block;padding:8px 14px}
+.trow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.trow+.trow{margin-top:8px}
+.tool2 h1{flex:1 1 0;min-width:0;max-width:none}
+.tool2 .trow:first-child .sp{display:none}
+@media(max-width:600px){.wtxt{display:none}.tool2 h1{font-size:17px}}
+.grp{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.grp>.gl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);font-weight:700}
+.more{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:25;background:var(--side);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:12px;display:none;flex-direction:column;gap:12px;min-width:250px}
+.menu.on{display:flex}.menu .mi{display:flex;flex-direction:column;gap:5px}.menu .mi>span:first-child{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);font-weight:700}
+.menu select{max-width:none!important;width:100%}.menu>button{text-align:left}
+@media(max-width:600px){.dens .dl{display:none}.dens input[type=range]{width:110px}}
 .lg{display:block;width:auto;max-width:100%}.lg-d{display:none}
 :root[data-theme=dark] .lg-l{display:none}:root[data-theme=dark] .lg-d{display:block}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .lg-l{display:none}:root:not([data-theme=light]) .lg-d{display:block}}
@@ -554,11 +571,70 @@ function melFor(s,n){const k=A.trKey(songKey(s),n);const flat=k?A.useFlats(k):n<
 function fmtFor(s,n){const k=A.trKey(songKey(s),n);const flat=k?A.useFlats(k):n<0;if(P().acc==='auto'&&k)return c=>A.spellKey(c,n,k);return c=>A.trChord(c,n,P().acc,flat)}
 
 /* ---------- screen sheet ---------- */
+/* ---------- interface language (menus and buttons only; songs are never translated) ---------- */
+const EN={'1 columna':'1 column','1 columna en 1 hoja':'1 column on 1 page','2 columnas':'2 columns','2 columnas en 1 hoja':'2 columns on 1 page',
+'Achica la letra para que quepa siempre en una hoja':'Shrinks the text so it always fits on one page','Acordes en negrita':'Bold chords','Acordes escritos en el texto: ya puedes moverlos':'Chords written into the text: you can move them now',
+'Ajustar la canción a la pantalla (tamaño automático)':'Fit the song to the screen (automatic size)','Ajustes':'Settings','⚙ Ajustes':'⚙ Settings','Anotaciones y melodías':'Notes and melodies','Anterior':'Previous','Antes':'Before','Después':'After','Aplicar':'Apply',
+'Artista':'Artist','Atril':'Stand','▶ Atril':'▶ Stand','Atril de acordes':'Chord stand','Auto':'Auto','Automática: 1 hoja, 1 o 2 columnas':'Automatic: 1 page, 1 or 2 columns','Automático':'Automatic',
+'Añadida al setlist':'Added to setlist','Añadir a setlist':'Add to setlist','＋ Añadir a setlist':'＋ Add to setlist','Añadir canciones de tu biblioteca':'Add songs from your library',
+'Aún no hay canciones. Pega tu lista abajo o búscalas en tu biblioteca.':'No songs yet. Paste your list below or find them in your library.','Aún no tienes setlists. Pulsa ＋ para crear uno y pega la lista de canciones con sus tonos.':"You don't have setlists yet. Tap ＋ to create one and paste the song list with keys.",
+'BPM':'BPM','Bajar medio tono':'Down a semitone','Subir medio tono':'Up a semitone','Biblioteca':'Library','Blanco':'White','Borrar toda la biblioteca':'Delete the whole library','Borrar todo':'Delete all','🗑 Borrar todo…':'🗑 Delete all…',
+'Buscar':'Search','Buscar…':'Search…','Buscar en la biblioteca':'Search the library','Buscar por título o artista…':'Search by title or artist…','Cancelar':'Cancel','Canciones':'Songs','Setlists':'Setlists','Canciones que ya tienes':'Songs you already have',
+'Canción de ejemplo':'Example song','Canción eliminada':'Song deleted','Canción en español':'Song in Spanish','Canción en inglés':'Song in English','Carta':'Letter','Colocar acordes en el texto':'Place chords in the text',
+'Color de los acordes':'Chord color','Color de los nombres de sección':'Section name color','Columnas':'Columns','Compacto':'Compact','Completo':'Full','Resumido':'Summary','Ultra compacto':'Ultra compact','Solo acordes':'Chords only','Compás':'Time signature',
+'Conectado con Google Drive':'Connected to Google Drive','Conectando…':'Connecting…','Conectar Google Drive':'Connect Google Drive','Consejo: antes pulsa “Descargar copia” para guardar una copia.':'Tip: first tap “Download backup” to keep a copy.',
+'Conserva los acordes':'Keeps the chords','Convertir y guardar':'Convert and save','Copia de seguridad':'Backup','Copia descargada':'Backup downloaded',
+'Copia la letra con acordes de LaCuerda, Ultimate Guitar, Cifra Club o donde sea, y pégala tal cual. Atril encuentra las secciones, los acordes y el tono, quita el menú de la web y resume las repeticiones.':'Copy the lyrics with chords from LaCuerda, Ultimate Guitar, Cifra Club or anywhere, and paste them as they are. Atril finds the sections, chords and key, removes the website menu and summarizes repeats.',
+'Copia la página de acordes entera o solo la canción, de cualquier web. También vale ChordPro ([C]acordes en línea) y cifrado latino (Do Re Mi): se pasa a americano.':'Copy the whole chord page or just the song, from any website. ChordPro ([C]inline chords) and Latin notation (Do Re Mi) also work: they are converted to letter names.',
+'Datos extra en la hoja':'Extra details on the sheet','Descargar copia (.txt)':'Download backup (.txt)','Desconectar':'Disconnect','Distribución':'Layout','Dónde se guardan tus canciones':'Where your songs are saved','Ejemplo, no se guarda':"Example, not saved",
+'El del estilo':"The style's",'El formato ya está bien: no hay nada que mejorar':'The format is already fine: nothing to improve','El set está vacío':'The set is empty','Elige solo el formato más completo que cabe en una pantalla':'Picks the most complete format that fits on one screen',
+'Elige un estilo y luego, si quieres, retócalo abajo con otro color o fuente.':'Choose a style and then, if you like, adjust it below with another color or font.','Eliminar':'Delete','Eliminar canción':'Delete song','🗑 Eliminar canción':'🗑 Delete song','Eliminar setlist':'Delete setlist',
+'Escribe BORRAR para confirmar':'Type BORRAR to confirm','Espacio que ocupa la canción':'Space the song takes','Español':'Spanish','Inglés':'English','Todas':'All','Estilo':'Style','Estilo de la hoja':'Sheet style','Fondo':'Background','Formato':'Format','Formato mejorado':'Format improved',
+'Forzar 1 hoja':'Force 1 page','Fuente de la hoja':'Sheet font','Fusionar':'Merge','Generando PDF…':'Creating PDF…','Guardar para este set':'Save for this set','Hoja PDF':'PDF page','Pantalla':'Screen','Idioma':'Language','Idioma de la canción':'Song language','Igual que el texto':'Same as text',
+'Importar o restaurar (.txt, puedes elegir varios)':'Import or restore (.txt, you can pick several)','Las demás se añaden en cualquier caso. Nunca se borra nada de tu biblioteca.':'The rest are added anyway. Nothing is ever deleted from your library.','Lectura en pantalla':'Reading on screen',
+'Letra y acordes':'Lyrics and chords','Listo':'Done','Mejor es un día':'Better is one day','Menos':'Less','Más':'More','Menos espacio':'Less space','Más espacio':'More space','Mostrar anotaciones (✎)':'Show notes (✎)','Mostrar melodías (♪)':'Show melodies (♪)',
+'Nada coincide con la búsqueda.':'Nothing matches the search.','Ninguna canción coincide.':'No song matches.','Nombre del setlist':'Setlist name','Nota':'Note','Notas para la banda':'Notes for the band','Nueva':'New','Nuevo setlist':'New setlist','Nuevo setlist…':'New setlist…',
+'Oscuro (escenario)':'Dark (stage)','Otro color':'Other color','PDF del set':'Set PDF','PDF listo':'PDF ready','Papel':'Paper','Partes que se tocan':'Parts to play','Página anterior':'Previous page','Página siguiente':'Next page',
+'Pega aquí…':'Paste here…','Pega primero el texto':'Paste the text first','Pega primero la letra':'Paste the lyrics first','Pega una canción y tendrás tu hoja lista para el atril.':'Paste a song and your sheet will be ready for the stand.','Pegar canción':'Paste song','＋ Pegar canción':'＋ Paste song',
+'Por ejemplo: Bondad de Dios':'For example: Goodness of God','Portada con el orden en el PDF':'Cover page with the order in the PDF','Quitar':'Remove','Quitar partes o cambiar algo solo en este set':'Remove parts or change something only in this set','Quién canta':'Singer',
+'Reemplazar las repetidas':'Replace duplicates','Saltar las repetidas':'Skip duplicates','Sepia':'Sepia','Siguiente':'Next','Sincronizar ahora':'Sync now','Sostenidos o bemoles':'Sharps or flats','Tamaño si no se ajusta':'Size when not fitted','Texto para este set':'Text for this set',
+'Tocar o quitar':'Play or remove','Tono':'Key','Tono original':'Original key','Tu biblioteca está vacía. Pega primero alguna canción con ＋ en Canciones.':'Your library is empty. First paste a song with ＋ in Songs.','Tu biblioteca está vacía. Pulsa ＋ y pega la letra con acordes de cualquier web.':'Your library is empty. Tap ＋ and paste lyrics with chords from any website.',
+'Título':'Title','Varias hojas, letra grande':'Several pages, large text','Ver ejemplo':'See example','Ver hoja':'View sheet','Volver a la original':'Back to the original','Vuelve a ser la canción original':'It is the original song again','¿Seguro?':'Are you sure?',
+'♪ Añadir melodía':'♪ Add melody','✎ Anotaciones del setlist (ensayo, quién dirige, transiciones…)':'✎ Setlist notes (rehearsal, who leads, transitions…)','✎ Añadir anotación':'✎ Add note','✎ Editar':'✎ Edit','✎ Nota para esta canción en el set (ej.: empieza solo el piano)':'✎ Note for this song in the set (e.g. piano starts alone)',
+'✕ Salir':'✕ Exit','✨ Mejorar formato':'✨ Improve format','⬇ Descargar PDF':'⬇ Download PDF','Más opciones':'More options','✂ Ajustar':'✂ Adjust','✓ Añadida':'✓ Added','＋ Añadir':'＋ Add','Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.':'Connect your Google account to save the library in your Drive and see it on all your devices.',
+'Puedes descargar todo en un solo archivo de texto con formato ChordPro, y volver a cargarlo aquí cuando quieras.':'You can download everything in a single ChordPro text file and load it back here whenever you want.',
+'Conectado: tu biblioteca se guarda en el archivo atril-biblioteca.json de tu Drive y se sincroniza sola en todos los dispositivos donde entres con la misma cuenta.':'Connected: your library is saved in the file atril-biblioteca.json in your Drive and syncs by itself on every device where you sign in with the same account.',
+'Tus canciones se guardan online en tu cuenta de Claude, como texto plano (unos pocos KB por canción).':'Your songs are saved online in your Claude account as plain text (a few KB per song).','EN · Inglés':'EN · English','ES · Español':'ES · Spanish','Vista previa':'Preview','Setlist':'Setlist','Espacio':'Space','Biblioteca y copias':'Library and backups',
+'🌐 Idioma de la app':'🌐 App language','🎨 Aspecto de la hoja':'🎨 Sheet look','📱 Pantalla':'📱 Screen','📝 Qué se ve en la hoja':'📝 What shows on the sheet','📄 PDF':'📄 PDF','💾 Biblioteca y copias':'💾 Library and backups','Cambia los menús y botones. Tus canciones no se tocan.':'Changes menus and buttons. Your songs are not touched.',
+'Guardando…':'Saving…','Sincronizando…':'Syncing…','Toca para conectar Drive':'Tap to connect Drive','☁ Toca aquí para conectar Drive':'☁ Tap here to connect Drive','Guardado en Drive':'Saved in Drive','Guardado en este navegador':'Saved in this browser','Guardado online':'Saved online','Solo en este dispositivo':'Only on this device',
+'Sin título':'Untitled','Cabe en 1 hoja':'Fits on 1 page','Cancelado':'Cancelled','Descarga cancelada':'Download cancelled','No se pudo descargar':'Could not download','Guardado solo para este set':'Saved only for this set','Sin cambios: se usa la original':'No changes: the original is used','Formato del set':'Set format',
+'Ajustar':'Adjust','Ajustada':'Adjusted','Los cambios se guardan solos mientras escribes':'Changes save automatically while you type','⚠ Sin conexión: guardado solo en este dispositivo':'⚠ Offline: saved only on this device','⚠ No se pudo guardar en la nube: guardado en este dispositivo':'⚠ Could not save to the cloud: saved on this device',
+'Clásico':'Classic','Moderno':'Modern','Escenario':'Stage','Estudio':'Studio','Himnario':'Hymnal','Tu formato de siempre: limpio, acordes naranjas en negrita.':'Your usual format: clean, bold orange chords.','Fondo negro y acordes ámbar. Descansa la vista con poca luz.':'Black background and amber chords. Easy on the eyes in low light.',
+'Papel crema, serifa de libro y acordes granate.':'Cream paper, book serif and maroon chords.','Acordes en cápsulas de color y secciones turquesa.':'Chords in colored pills and teal sections.','Monoespaciada y azul, como una partitura de ensayo.':'Monospaced and blue, like a rehearsal chart.','Letra estrecha y etiquetas oscuras: cabe más por hoja.':'Narrow text and dark labels: more fits per page.',
+'Hecha para máxima legibilidad. La más clara de lejos.':'Made for maximum legibility. The clearest from afar.','Moderna y neutra, muy nítida en pantalla.':'Modern and neutral, very sharp on screen.','Cálida y redondeada, cómoda para leer.':'Warm and rounded, comfortable to read.','Con serifa, estilo libro de himnos.':'Serif, hymnbook style.',
+'Monoespaciada, como el cifrado clásico.':'Monospaced, like classic chord charts.','Estrecha: cabe más texto por hoja.':'Narrow: more text fits per page.','Redondeada y amable.':'Rounded and friendly.','Ejemplo: pulsa ＋ para pegar una canción de verdad.':'Example: tap ＋ to paste a real song.'};
+const EN_RX=[[/^✓ Guardado en (.+) · (.+)$/,(m,a,b)=>`✓ Saved ${a==='este dispositivo'?'on this device':'in '+a} · ${trT(b)}`],[/^ahora mismo$/,'just now'],[/^hace (\d+) s$/,'$1 s ago'],[/^hace (\d+) min$/,'$1 min ago'],[/^a las (.+)$/,'at $1'],
+ [/^(\d+) hojas$/,'$1 pages'],[/^1 hoja$/,'1 page'],[/^Página (\d+) de (\d+)$/,'Page $1 of $2'],[/^Auto · (.+)$/,(m,a)=>'Auto · '+trT(a)],[/^Estilo: (.+)$/,(m,a)=>'Style: '+trT(a)],[/ · pág\. (\d+)\/(\d+)/,' · p. $1/$2'],
+ [/^Añadida a “(.+)”$/,'Added to “$1”'],[/^Borradas (\d+) canciones y (\d+) setlists$/,'Deleted $1 songs and $2 setlists'],[/^No hay canciones en (inglés|español)\.$/,(m,a)=>`No songs in ${a==='inglés'?'English':'Spanish'}.`],[/^(\d+) canciones$/,'$1 songs'],[/^(.+) · (\d+) canciones$/,'$1 · $2 songs'],
+ [/^(\d+) añadidas? · (\d+) ficheros?$/,'$1 added · $2 files'],[/^(\d+) añadidas?$/,'$1 added'],[/^¿Eliminar “(.+)”\?(.*)$/,(m,a,b)=>`Delete “${a}”?`+(b?' '+b.replace(/También se quitará de (\d+) setlists?\./,'It will also be removed from $1 setlist(s).'):'')],[/^\(orig\.\)$/,'(orig.)'],[/^Como en Ajustes \((.+)\)$/,(m,a)=>`As in Settings (${trT(a)})`],[/^(Tus canciones se guardan online.*?)(Puedes descargar.*)$/,(m,a,b)=>trT(a.trim())+' '+trT(b)]];
+function trT(t){const k=t.trim();if(!k)return t;let o=EN[k];if(o==null){for(const [re,to] of EN_RX){if(re.test(k)){o=k.replace(re,to);break}}}if(o==null){const m=k.match(/^(.*) \(orig\.\)$/);if(m)return t}
+  return o==null?t:t.replace(k,o)}
+const NO_TR='.sheet,textarea,input,.it .t,.it .a,.tool h1,#stT,.prow b,.prow small,.notr,svg,.styles .sheet';
+function trEl(el){if(el.nodeType!==1)return;for(const a of ['placeholder','title','aria-label']){const v=el.getAttribute(a);if(v){const t=trT(v);if(t!==v)el.setAttribute(a,t)}}}
+function trNode(root){if(!root)return;if(root.nodeType===3){const p=root.parentElement;if(p&&!p.closest(NO_TR)){const t=trT(root.nodeValue);if(t!==root.nodeValue)root.nodeValue=t}return}
+  if(root.nodeType!==1)return;if(root.closest&&root.closest('.sheet,svg'))return;trEl(root);
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{acceptNode:n=>n.nodeType===1&&(n.matches('.sheet,svg,textarea'))?(n.tagName==='TEXTAREA'&&trEl(n),NodeFilter.FILTER_REJECT):NodeFilter.FILTER_ACCEPT});
+  let n;while(n=w.nextNode()){if(n.nodeType===1){trEl(n);continue}const p=n.parentElement;if(p&&p.closest(NO_TR))continue;const t=trT(n.nodeValue);if(t!==n.nodeValue)n.nodeValue=t}}
+let langObs=null,langWas=null;
+function applyLang(){const en=P().ui==='en';document.documentElement.lang=en?'en':'es';
+  if(!en){if(langObs){langObs.disconnect();langObs=null}if(langWas==='en')location.reload();langWas='es';return}
+  langWas='en';trNode(document.body);if(!langObs){langObs=new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trNode(m.target);else m.addedNodes.forEach(trNode)}});langObs.observe(document.body,{childList:true,subtree:true,characterData:true})}}
 function applyPrefs(){
   const p=P(),r=document.documentElement.style,f=FONTS.find(f=>f.id===p.font)||FONTS[0];
   r.setProperty('--sf',`F-${f.id},system-ui,sans-serif`);r.setProperty('--cc',p.cc);r.setProperty('--cw',p.bold?'700':'400');
   const sp=screenPal();
   r.setProperty('--pb',sp.bg);r.setProperty('--pi',sp.ink);r.setProperty('--hc',sp.hc);r.setProperty('--tc',sp.tc);r.setProperty('--cbg',sp.cbg);r.setProperty('--an',sp.an);r.setProperty('--ml',sp.ml);
+  applyLang()
 }
 const THEMES={light:['#ffffff','#161616'],sepia:['#f7f0e1','#2b2118'],dark:['#111111','#ececec']};
 function mixHex(a,b,t){const h=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16));const A1=h(a),B1=h(b);return '#'+A1.map((v,i)=>Math.round(v*(1-t)+B1[i]*t).toString(16).padStart(2,'0')).join('')}
@@ -760,8 +836,11 @@ $('#tSongs').onclick=()=>{tab='songs';renderList()};$('#tSets').onclick=()=>{tab
 $('#q').oninput=renderList;
 $('#lgf').onclick=e=>{const b=e.target.closest('[data-lg]');if(!b)return;setLgF(b.dataset.lg);renderList()};
 $('#addBtn').onclick=()=>{if(tab==='songs')importDlg();else newSet()};
-$('#setBtn').onclick=()=>settingsDlg();
-function open(t,id){cur={t,id};edit=false;narrowShow='edit';try{history.replaceState(null,'','#'+t+'-'+id)}catch(e){}renderList();renderMain()}
+$('#setBtn').onclick=()=>{$('#side').classList.remove('open');settingsDlg()};
+document.addEventListener('click',()=>{const m=$('#moreM');if(m)m.classList.remove('on')});
+// tapping the song area closes the library drawer on phones
+$('#main').addEventListener('click',e=>{const sd=$('#side');if(sd.classList.contains('open')&&!e.target.closest('#drw'))sd.classList.remove('open')},true);
+function open(t,id){cur={t,id};const sd=document.getElementById('side');if(sd)sd.classList.remove('open');edit=false;narrowShow='edit';try{history.replaceState(null,'','#'+t+'-'+id)}catch(e){}renderList();renderMain()}
 
 /* ---------- main ---------- */
 let ro=null;
@@ -777,20 +856,24 @@ function renderMain(){
   const s=getSong(cur.id),n=s.transpose||0,k=songKey(s),ki=A.keyInfo(k),p=P();
   const keys=ki?(ki.minor?A.KEY_MIN:A.KEY_MAJ):[];
   const narrow=window.innerWidth<=1100;
-  M.innerHTML=`<div class="tool">${drawer}<h1>${esc(s.title||'Sin título')}</h1>${cur.id==='example'?'':`<span class="seg lgt" id="lgT" title="Idioma de la canción">${['EN','ES'].map(v=>`<button data-v="${v}" class="${langOf(s)===v?'on':''}">${v}</button>`).join('')}</span><span class="svd" id="svd"></span>`}
-   <span class="xp"><button class="ico" id="dn" aria-label="Bajar medio tono">−</button>
+  M.innerHTML=`<div class="tool tool2"><div class="trow">${drawer}<h1>${esc(s.title||'Sin título')}</h1>
+   <span class="sp"></span>${cur.id==='example'?'':`<button id="edB" class="${edit?'pri':''}" title="Editar">✎<span class="wtxt"> Editar</span></button>`}<button class="pri" id="stB2">▶ Atril</button>
+   <span class="more"><button class="ico" id="moreB" aria-label="Más opciones" title="Más opciones">⋯</button>
+   <div class="menu" id="moreM">${cur.id==='example'?'':`<span class="svd" id="svd"></span><div class="mi"><span>Idioma de la canción</span><span class="seg lgt" id="lgT">${['EN','ES'].map(v=>`<button data-v="${v}" class="${langOf(s)===v?'on':''}">${v==='EN'?'EN · Inglés':'ES · Español'}</button>`).join('')}</span></div>`}
+    <div class="mi"><span>Vista previa</span><span class="seg" id="pvm"><button data-v="screen" class="${pvMode==='screen'?'on':''}">Pantalla</button><button data-v="page" class="${pvMode==='page'?'on':''}">Hoja PDF</button></span></div>
+    <div class="mi"><span>Estilo</span><select id="styS" aria-label="Estilo">${STYLES.map(st=>`<option value="${st.id}"${P().style===st.id?' selected':''}>Estilo: ${st.name}</option>`).join('')}</select></div>
+    ${cur.id==='example'?'':`<div class="mi"><span>Setlist</span><select id="toSet" aria-label="Añadir a setlist"><option value="">＋ Añadir a setlist</option>${sets().map(x=>`<option value="${esc(x.id)}">${esc(x.name||'Setlist')}</option>`).join('')}<option value="__new">Nuevo setlist…</option></select></div>`}
+    <button id="pdfB">⬇ Descargar PDF</button>${cur.id==='example'?'':'<button id="delB" style="color:#c92a2a" aria-label="Eliminar canción">🗑 Eliminar canción</button>'}
+   </div></span></div>
+   <div class="trow">
+   <span class="grp"><span class="gl">Tono</span><span class="xp"><button class="ico" id="dn" aria-label="Bajar medio tono">−</button>
    <select id="tk" aria-label="Tono">${ki?keys.map((x,i)=>{const nn=semis(k,x);return `<option value="${nn}"${nn===n?' selected':''}>${x}${x===k?' (orig.)':''}</option>`}).join(''):'<option>—</option>'}</select>
    <button class="ico" id="up" aria-label="Subir medio tono">+</button></span>
-   <span class="seg" id="acc">${[['auto','Auto'],['#','♯'],['b','♭']].map(([v,l])=>`<button data-v="${v}" class="${p.acc===v?'on':''}" title="Sostenidos o bemoles">${l}</button>`).join('')}</span>
-   <span class="dens" id="dens"><button id="dAuto" class="${p.simp==='auto'?'on':''}" title="Elige solo el formato más completo que cabe en una pantalla">Auto</button><span class="dl" title="Más espacio">Más</span><input type="range" id="dR" min="0" max="4" step="1" value="${Math.max(0,DENS.indexOf(p.simp))}" aria-label="Espacio que ocupa la canción"><span class="dl" title="Menos espacio">Menos</span><span class="dv"><b id="dLbl">${esc(p.simp==='auto'?'Auto':MODE_NAME(p.simp))}</b><small id="dPg"></small></span><label class="f1" title="Achica la letra para que quepa siempre en una hoja"><input type="checkbox" id="dF1"${p.force1?' checked':''}> Forzar 1 hoja</label></span>
-   ${cur.id==='example'?'':`<select id="toSet" aria-label="Añadir a setlist"><option value="">＋ Añadir a setlist</option>${sets().map(x=>`<option value="${esc(x.id)}">${esc(x.name||'Setlist')}</option>`).join('')}<option value="__new">Nuevo setlist…</option></select>`}
-   <select id="styS" aria-label="Estilo">${STYLES.map(st=>`<option value="${st.id}"${P().style===st.id?' selected':''}>Estilo: ${st.name}</option>`).join('')}</select>
-   <span class="sp"></span>
-   <span class="seg" id="pvm"><button data-v="screen" class="${pvMode==='screen'?'on':''}">Pantalla</button><button data-v="page" class="${pvMode==='page'?'on':''}">Hoja PDF</button></span>
-   ${cur.id==='example'?'':`<button id="edB" class="${edit?'pri':''}">✎ Editar</button>`}
-   <button id="pdfB">PDF</button>${cur.id==='example'?'':'<button id="delB" class="ico" title="Eliminar canción" aria-label="Eliminar canción">🗑</button>'}<button class="pri" id="stB2">▶ Atril</button></div>
+   <span class="seg" id="acc">${[['auto','Auto'],['#','♯'],['b','♭']].map(([v,l])=>`<button data-v="${v}" class="${p.acc===v?'on':''}" title="Sostenidos o bemoles">${l}</button>`).join('')}</span></span>
+   <span class="grp"><span class="gl">Espacio</span><span class="dens" id="dens"><button id="dAuto" class="${p.simp==='auto'?'on':''}" title="Elige solo el formato más completo que cabe en una pantalla">Auto</button><span class="dl" title="Más espacio">Más</span><input type="range" id="dR" min="0" max="4" step="1" value="${Math.max(0,DENS.indexOf(p.simp))}" aria-label="Espacio que ocupa la canción"><span class="dl" title="Menos espacio">Menos</span><span class="dv"><b id="dLbl">${esc(p.simp==='auto'?'Auto':MODE_NAME(p.simp))}</b><small id="dPg"></small></span><label class="f1" title="Achica la letra para que quepa siempre en una hoja"><input type="checkbox" id="dF1"${p.force1?' checked':''}> Forzar 1 hoja</label></span></span></div></div>
    <div class="content${edit?' ed':''}${edit&&narrow&&narrowShow==='pv'?' both':''}">${edit?editorHTML(s):''}<div class="pv${pvMode==='screen'&&p.fit?' fit':''}" id="pv"></div></div>`;
   bindDrawer();paintSave();
+  $('#moreB').onclick=e=>{e.stopPropagation();const m=$('#moreM');m.classList.toggle('on');if(m.classList.contains('on')){const r=e.currentTarget.getBoundingClientRect(),w=Math.min(300,innerWidth-16);m.style.cssText=`position:fixed;top:${r.bottom+6}px;width:${w}px;left:${Math.max(8,Math.min(r.right-w,innerWidth-w-8))}px;right:auto;max-height:${innerHeight-r.bottom-16}px;overflow:auto`}};$('#moreM').onclick=e=>e.stopPropagation();
   if($('#lgT'))$('#lgT').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;s.lang=b.dataset.v;persist('song',s);$('#lgT').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));renderList();toast(s.lang==='EN'?'Canción en inglés':'Canción en español')};
   $('#styS').onchange=e=>applyStyle(e.target.value);
   if($('#lgS'))$('#lgS').onchange=e=>{s.vl=e.target.value;persist('song',s);renderMain()};
@@ -929,7 +1012,7 @@ function mergeDlg(s){const others=songs().filter(x=>x.id!==s.id);if(!others.leng
     keep.vl=lk+'|'+lg;if(!keep.artist&&gone.artist)keep.artist=gone.artist;persist('song',keep);
     if($('#mDel').checked){for(const st of Object.values(S.sets)){let ch=false;st.items.forEach(it=>{if(it.songId===gone.id){if(!it.key)it.key=A.trKey(songKey(gone),gone.transpose||0);it.songId=keep.id;if(!it.lang)it.lang=lg;ch=true}});if(ch)persist('set',st)}remove('song',gone.id)}
     const r=adopt(keep,keep.alts.find(a=>a.lang===lg)),bad=r.issues.filter(i=>i.kind==='count').length;
-    closeDlg();cur={t:'song',id:keep.id};edit=true;edFor=keep.id;edL=lg;renderList();renderMain();
+    closeDlg();$('#side').classList.remove('open');cur={t:'song',id:keep.id};edit=true;edFor=keep.id;edL=lg;renderList();renderMain();
     const gk=A.trKey(songKey(keep),-shift);
     toast(`Fusionadas en “${songName(keep)}” (${lk} + ${lg}).`+(shift?` La versión ${lg} estaba en ${gk||'otro tono'}: la he pasado a ${songKey(keep)}.`:'')+(bad?` Revisa ${bad} línea(s) marcadas con ⚠ en el editor.`:''),8000)};
 }
@@ -945,7 +1028,7 @@ function importDlg(prefill,after){
     const r=A.tidy(raw,{light:true});
     const s={id:uid('s'),title:r.meta.title||(prefill&&prefill.title)||'Sin título',artist:r.meta.artist||'',key:r.meta.key||'',bpm:r.meta.bpm||'',time:r.meta.time||'',singer:'',notes:r.meta.capo?'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':''):'',transpose:0,body:r.body};
     S.songs[s.id]=s;persist('song',s);closeDlg();tab='songs';
-    if(after)after(s);else{cur={t:'song',id:s.id};edit=true;narrowShow='edit';renderList();renderMain()}
+    if(after)after(s);else{$('#side').classList.remove('open');cur={t:'song',id:s.id};edit=true;narrowShow='edit';renderList();renderMain()}
     toast(`Detecté ${r.report.sections} secciones, ${r.report.chords} acordes, tono ${s.key||'?'}${r.report.dropped?`. Quité ${r.report.dropped} líneas de la web`:''}${r.report.latin?'. Pasé el cifrado latino a americano':''}.`,5000)};
 }
 
@@ -1068,6 +1151,7 @@ let sx=null;$('#stB').addEventListener('pointerdown',e=>{sx=e.clientX});$('#stB'
   if(Math.abs(dx)<10){const r=$('#stB').getBoundingClientRect(),x=(e.clientX-r.left)/r.width;const b=x>2/3?$('#stN'):x<1/3?$('#stP'):null;if(b&&!b.disabled)b.click()}});
 
 /* ---------- settings ---------- */
+let setG='look';
 function settingsDlg(){const p=P();
   const sw=(key)=>`<div class="sw" data-k="${key}">${key==='hc'?`<button data-c="" class="${!p.hc?'on':''}" style="background:linear-gradient(135deg,#fff 50%,#111 50%)" title="Igual que el texto"></button>`:''}${COLORS.map(c=>`<button data-c="${c}" class="${p[key]===c?'on':''}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input type="color" value="${esc(p[key]||'#111111')}" aria-label="Otro color"></div>`;
   const sample={title:'Eres mi refugio',key:'G',bpm:'72',time:'4/4',artist:'',singer:'',notes:'',body:'CORO\n     C       G\nEres mi refugio\n     D       Em\nEres mi canción\n\nVERSO\nG       D/F#\nLlego a tu presencia\n\nCORO'};
@@ -1075,25 +1159,30 @@ function settingsDlg(){const p=P();
   const cards=STYLES.map(st=>{p.style=st.id;p.font=st.font;p.cc=st.cc;p.hc='';const sp=screenPal();
     const html=`<button class="stc${old===st.id?' on':''}" data-st="${st.id}"><div class="sheet mini" data-hk="${st.hk}" data-ck="${st.ck}" style="--pb:${sp.bg};--pi:${sp.ink};--hc:${sp.hc};--tc:${sp.tc};--cc:${sp.cc};--cbg:${sp.cbg};--sf:F-${st.font},sans-serif;--cw:700;background:${sp.bg};color:${sp.ink}">${sheetHTML(sample,0)}</div><span class="lab"><strong>${st.name}</strong><small>${st.why}</small></span></button>`;return html}).join('');
   p.style=old;[p.font,p.cc,p.hc]=oc;
-  dlg(`<h2>Ajustes</h2>
-  <h4>Estilo de la hoja</h4><div class="styles">${cards}</div>
+  const G=(id,t,open)=>`</div></details><details class="sg" data-g="${id}"${open||setG===id?' open':''}><summary>${t}</summary><div class="sgb">`;
+  dlg(`<h2>Ajustes</h2><div class="sgs"><details class="sg" style="display:none"><div>
+  ${G('lang','🌐 Idioma de la app')}<div class="seg notr" id="pUi"><button data-v="es" class="${(p.ui||'es')==='es'?'on':''}">Español</button><button data-v="en" class="${p.ui==='en'?'on':''}">English</button></div><p class="note">Cambia los menús y botones. Tus canciones no se tocan.</p>
+  ${G('look','🎨 Aspecto de la hoja',true)}<h4>Estilo de la hoja</h4><div class="styles">${cards}</div>
   <p class="note">Elige un estilo y luego, si quieres, retócalo abajo con otro color o fuente.</p>
   <h4>Color de los acordes</h4>${sw('cc')}<div class="chk"><label><input type="checkbox" id="pB"${p.bold?' checked':''}> Acordes en negrita</label></div>
   <h4>Color de los nombres de sección</h4>${sw('hc')}
   <h4>Fuente de la hoja</h4><div class="fonts">${FONTS.map(f=>`<button data-f="${f.id}" class="${p.font===f.id?'on':''}"><span class="smp" style="font-family:F-${f.id}"><b style="font-weight:${p.bold?700:400}">Em</b> Mejor es un día</span><strong>${f.name}</strong><small>${f.why}</small></button>`).join('')}</div>
-  <h4>Lectura en pantalla</h4>
+  ${G('screen','📱 Pantalla')}<h4>Lectura en pantalla</h4>
   <div class="chk"><label><input type="checkbox" id="pFit"${p.fit?' checked':''}> Ajustar la canción a la pantalla (tamaño automático)</label></div>
   <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><label class="f">Tamaño si no se ajusta<input type="range" id="pSz" min="14" max="40" value="${p.size}"></label>
   <label class="f">Columnas<select id="pCols"><option value="auto">Automático</option><option value="1">1 columna</option><option value="2">2 columnas</option></select></label>
   <label class="f">Fondo<select id="pTh"><option value="style">El del estilo</option><option value="light">Blanco</option><option value="sepia">Sepia</option><option value="dark">Oscuro (escenario)</option></select></label></div>
-  <h4>Anotaciones y melodías</h4><div class="chk"><label><input type="checkbox" id="pAnn"${p.showAnn?' checked':''}> Mostrar anotaciones (✎)</label><label><input type="checkbox" id="pMel"${p.showMel?' checked':''}> Mostrar melodías (♪)</label></div>
+  ${G('sheet','📝 Qué se ve en la hoja')}<h4>Anotaciones y melodías</h4><div class="chk"><label><input type="checkbox" id="pAnn"${p.showAnn?' checked':''}> Mostrar anotaciones (✎)</label><label><input type="checkbox" id="pMel"${p.showMel?' checked':''}> Mostrar melodías (♪)</label></div>
   <h4>Datos extra en la hoja</h4><div class="chk">${[['key','Tono'],['bpm','BPM'],['time','Compás'],['artist','Artista'],['singer','Quién canta'],['notes','Notas para la banda']].map(([k,l])=>`<label><input type="checkbox" data-show="${k}"${p.show[k]?' checked':''}> ${l}</label>`).join('')}</div>
-  <h4>PDF</h4><div style="display:flex;gap:12px;flex-wrap:wrap"><label class="f">Papel<select id="pPa"><option value="letter">Carta</option><option value="a4">A4</option></select></label>
+  ${G('pdf','📄 PDF')}<div style="display:flex;gap:12px;flex-wrap:wrap"><label class="f">Papel<select id="pPa"><option value="letter">Carta</option><option value="a4">A4</option></select></label>
   <label class="f">Distribución<select id="pLay"><option value="auto">Automática: 1 hoja, 1 o 2 columnas</option><option value="1">1 columna en 1 hoja</option><option value="2">2 columnas en 1 hoja</option><option value="multi">Varias hojas, letra grande</option></select></label></div>
-  ${DRIVE?`<h4>Google Drive</h4><p class="note">${gTok?'Conectado: tu biblioteca se guarda en el archivo atril-biblioteca.json de tu Drive y se sincroniza sola en todos los dispositivos donde entres con la misma cuenta.':'Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${gTok?'<button id="dSync">Sincronizar ahora</button><button id="dOff">Desconectar</button>':'<button class="pri" id="dOn">Conectar Google Drive</button>'}</div>`:''}
+  ${G('lib','💾 Biblioteca y copias')}${DRIVE?`<h4>Google Drive</h4><p class="note">${gTok?'Conectado: tu biblioteca se guarda en el archivo atril-biblioteca.json de tu Drive y se sincroniza sola en todos los dispositivos donde entres con la misma cuenta.':'Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${gTok?'<button id="dSync">Sincronizar ahora</button><button id="dOff">Desconectar</button>':'<button class="pri" id="dOn">Conectar Google Drive</button>'}</div>`:''}
   <h4>Copia de seguridad</h4><p class="note">${(window.claude&&window.claude.use)?'Tus canciones se guardan online en tu cuenta de Claude, como texto plano (unos pocos KB por canción). ':''}Puedes descargar todo en un solo archivo de texto con formato ChordPro, y volver a cargarlo aquí cuando quieras.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bk">Descargar copia (.txt)</button><button id="bkDel" style="color:#c92a2a">🗑 Borrar todo…</button><label class="f" style="display:inline-flex"><span class="note">Importar o restaurar (.txt, puedes elegir varios)</span><input type="file" id="bkIn" multiple accept=".txt,.cho,.chordpro,.crd,.pro,text/plain"></label></div>
+  </div></details></div>
   <div class="acts"><button class="pri" id="pOk">Listo</button></div>`);
+  $('#dlg').querySelectorAll('details.sg').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){setG=d.dataset.g;$('#dlg').querySelectorAll('details.sg').forEach(o=>{if(o!==d)o.open=false})}}));
+  $('#pUi').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;p.ui=b.dataset.v;persist('prefs',p);setG='lang';applyLang();settingsDlg();renderList();renderMain()};
   $('#pCols').value=p.cols;$('#pTh').value=p.theme;$('#pPa').value=p.paper;$('#pLay').value=p.pdfLayout;
   const ch=()=>{persist('prefs',p);applyPrefs();mcache.clear();if(cur)renderPreview()};
   $('#dlg').addEventListener('click',e=>{const sb=e.target.closest('[data-st]');if(sb){applyStyle(sb.dataset.st);settingsDlg();return}
