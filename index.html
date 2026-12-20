@@ -142,7 +142,7 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .sh-h .mr span+span::before{content:" · ";font-weight:400;opacity:.5}
 .sh-h .ml,.sh-h .nt{font-size:.85em;opacity:.75;margin-top:.15em}
 .sh-h .nt{opacity:.9;font-style:italic}
-.sec{break-inside:avoid;margin:0 0 .85em}.rg{border-left:.18em solid var(--cc);padding-left:.45em;margin-left:-.1em;break-inside:avoid}.sec.long,.sheet.paged .sec{break-inside:auto}.sec h3{break-after:avoid}.sheet .ln{break-inside:avoid}
+.sec{break-inside:avoid;margin:0 0 .85em}.rg{border-left:.18em solid var(--cc);padding-left:.45em;margin-left:-.1em;break-inside:avoid}.sec.long,.sheet.paged .sec,.sheet.flow .sec{break-inside:auto}.sec h3{break-after:avoid}.sheet .ln{break-inside:avoid}
 .sec h3{font-size:1em;margin:0 0 .25em;color:var(--hc);font-weight:700;display:flex;flex-wrap:wrap;gap:.1em .6em;align-items:baseline}
 .sec h3 em{font-weight:400;font-style:normal;font-size:.85em;opacity:.7}
 .sheet:not([data-hk]) .sec.ref h3 span,.sheet[data-hk=plain] .sec.ref h3 span{border:1.5px solid color-mix(in srgb,var(--hc) 55%,transparent);border-radius:.35em;padding:.05em .45em}
@@ -391,7 +391,12 @@ function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(S));localStorage
 const timers={};
 
 /* ---------- Google Drive sync (when hosted outside Claude, e.g. GitHub Pages) ---------- */
-const GCID=(window.ATRIL_CONFIG||{}).googleClientId||'';
+// each person uses their own Google client ID (Ajustes > Biblioteca); config.js only gives a default
+const CFG_GCID=((window.ATRIL_CONFIG||{}).googleClientId||'').trim();
+try{if(CFG_GCID&&localStorage.getItem('atril.gcid')==null&&localStorage.getItem(LS+'.drive')==='1')localStorage.setItem('atril.gcid',CFG_GCID)}catch(e){}
+const GCID=(()=>{try{const v=localStorage.getItem('atril.gcid');if(v!=null)return v.trim()}catch(e){}return CFG_GCID})();
+const OUTSIDE=!(window.claude&&window.claude.use);
+const GCID_OWN=(()=>{try{return localStorage.getItem('atril.gcid')!=null}catch(e){return false}})();
 const DRIVE=!(window.claude&&window.claude.use)&&!!GCID;
 const DF='atril-biblioteca.json';
 let gTok=null,gExp=0,dFile='',dBusy=false,dAgain=false,dTimer=null;
@@ -547,13 +552,19 @@ function wrapShare(sheet){const ls=[...sheet.querySelectorAll('.ln')].filter(l=>
 // "Forzar 1 hoja": same format, smaller letters (and more columns) until it is all on one screen
 function forceFit(box,sheet){const W=box.clientWidth,H=box.clientHeight;sheet.classList.remove('paged');sheet.style.transform='';sheet.style.columnFill='balance';sheet.style.height=H+'px';
   const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;let best=null;
-  for(const c of (W>=1150?[1,2,3,4]:W>=560?[1,2,3]:[1,2,3])){sheet.style.columnCount=c;const lo=maxFont(sheet,fits,3,56,H);if(lo==null)continue;const wr=wrapShare(sheet);
-    if(!best||(wr<=0.15&&(best.wr>0.15||lo>best.s))||(best.wr>0.15&&wr>0.15&&lo>best.s))best={c,s:lo,wr}}
-  if(!best)best={c:3,s:3};sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';fixWraps(sheet);box.style.overflow='hidden';return true}
+  sheet.classList.remove('flow');
+  for(const c of (W>=800?[1,2,3,4]:[1,2,3]))for(const fl of c>1?[false,true]:[false]){sheet.style.columnCount=c;sheet.classList.toggle('flow',fl);const lo=maxFont(sheet,fits,3,56,H);if(lo==null)continue;const wr=wrapShare(sheet);
+    const better=!best||(wr<=0.15&&(best.wr>0.15||lo>best.s*(fl&&!best.fl?1.06:1)))||(best.wr>0.15&&wr>0.15&&lo>best.s);if(better)best={c,s:lo,wr,fl}}
+  if(!best)best={c:3,s:3};sheet.style.columnCount=best.c;sheet.classList.toggle('flow',!!best.fl);sheet.style.fontSize=best.s+'px';fixWraps(sheet);box.style.overflow='hidden';return true}
 function pickFit(draw,MIN,mode){const force=!!P().force1;
   if(mode!=='auto'){const r=draw(mode);if(!r)return null;if(r.ok&&r.s>=MIN)return {m:mode,fit:true};if(force){forceFit(r.box,r.sheet);return {m:mode,fit:true}}return {m:mode,fit:false}}
-  for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;if(r.ok&&r.s>=MIN)return {m,fit:true}}
-  const r=draw('full');if(force){forceFit(r.box,r.sheet);return {m:'full',fit:true}}return {m:'full',fit:false}}
+  // the most complete format that fits one screen with the sung lines unbroken; if none, the most complete that fits at all
+  let firstFit=null;for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;if(r.ok&&r.s>=MIN){if(r.clean!==false)return {m,fit:true};if(!firstFit)firstFit=m}}
+  if(firstFit){draw(firstFit);return {m:firstFit,fit:true}}
+  if(force){// shrink each format to one screen and keep the most complete one whose letters are not much smaller than the best
+    const sz=[];for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;forceFit(r.box,r.sheet);sz.push(parseFloat(r.sheet.style.fontSize)||0)}
+    const top=Math.max(...sz);const k=sz.findIndex(v=>v>=top*0.9);const m=AUTO_ORDER[k<0?0:k];const r=draw(m);forceFit(r.box,r.sheet);return {m,fit:true}}
+  draw('full');return {m:'full',fit:false}}
 // what the Atril will show on this device: format and number of pages (measured off screen)
 const planC=new Map(),layC=new Map();
 const planKey=(v,n)=>[v.id,v.body,v._simp||'',JSON.stringify(v._hide||[]),n,P().simp,!!P().force1,P().style,P().font,P().acc,P().showAnn,P().showMel,innerWidth,innerHeight,fontReady()].join('\u0001');
@@ -577,7 +588,7 @@ function fmtFor(s,n){const k=A.trKey(songKey(s),n);const flat=k?A.useFlats(k):n<
 
 /* ---------- screen sheet ---------- */
 /* ---------- interface language (menus and buttons only; songs are never translated) ---------- */
-const EN={'1 columna':'1 column','1 columna en 1 hoja':'1 column on 1 page','2 columnas':'2 columns','2 columnas en 1 hoja':'2 columns on 1 page',
+const EN={'ID de cliente de Google':'Google client ID','Para guardar en Google Drive cada persona usa su propio ID de cliente OAuth (termina en .apps.googleusercontent.com). Se crea gratis en Google Cloud Console → APIs y servicios → Credenciales → ID de cliente OAuth (Aplicación web), añadiendo esta dirección como origen autorizado. Solo se guarda en este dispositivo. Déjalo vacío para guardar solo aquí.':'To save to Google Drive each person uses their own OAuth client ID (it ends in .apps.googleusercontent.com). Create it for free in Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web application), adding this address as an authorized origin. It is stored only on this device. Leave it empty to save only here.','Guardar':'Save','Ahora se usa el ID que viene en el archivo config.js de esta web.':'The ID from this site’s config.js file is being used now.','Ese ID no parece correcto: debe terminar en .apps.googleusercontent.com':'That ID does not look right: it must end in .apps.googleusercontent.com','ID guardado. Recargando…':'ID saved. Reloading…','ID quitado. Recargando…':'ID removed. Reloading…','1 columna':'1 column','1 columna en 1 hoja':'1 column on 1 page','2 columnas':'2 columns','2 columnas en 1 hoja':'2 columns on 1 page',
 'Achica la letra para que quepa siempre en una hoja':'Shrinks the text so it always fits on one page','Acordes en negrita':'Bold chords','Acordes escritos en el texto: ya puedes moverlos':'Chords written into the text: you can move them now',
 'Ajustar la canción a la pantalla (tamaño automático)':'Fit the song to the screen (automatic size)','Ajustes':'Settings','⚙ Ajustes':'⚙ Settings','Anotaciones y melodías':'Notes and melodies','Anterior':'Previous','Antes':'Before','Después':'After','Aplicar':'Apply',
 'Artista':'Artist','Atril':'Stand','▶ Atril':'▶ Stand','Atril de acordes':'Chord stand','Auto':'Auto','Automática: 1 hoja, 1 o 2 columnas':'Automatic: 1 page, 1 or 2 columns','Automático':'Automatic',
@@ -704,12 +715,21 @@ function fitSheet(box,sheet,strict,minS){sheet.querySelectorAll('.g.nc').forEach
   const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;
   const tryC=strict?(W>=1150?[1,2,3]:W>=560?[1,2,3]:[1,2]):P().cols==='auto'?(W>=1150?[1,2,3]:W>=640?[1,2]:[1]):[+P().cols];
   let best=null;const L0=minS||(strict?7:9);
-  for(const c of tryC){sheet.style.columnCount=c;const lo=maxFont(sheet,fits,L0,56,H);
-    if(lo==null){if(!best||best.over)best={c,s:L0,over:1};continue}
-    if(!best||best.over||lo>best.s*(c>1?1.12:1))best={c,s:lo}}
-  sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';
+  sheet.classList.remove('flow');
+  // candidates: columns x (sections whole | sections may continue in the next column)
+  const cand=[];
+  for(const c of tryC)for(const fl of (strict&&c>1)?[false,true]:[false]){sheet.style.columnCount=c;sheet.classList.toggle('flow',fl);
+    if(strict){sheet.style.fontSize=L0+'px';if(!fits())continue}// quick check: does it fit at all at the smallest size?
+    const lo=maxFont(sheet,fits,L0,56,H);
+    if(lo==null)continue;sheet.style.fontSize=lo+'px';const wr=c>1&&strict?wrapShare(sheet):0;if(wr>0.35)continue;cand.push({c,s:lo,fl,wr})}
+  sheet.classList.remove('flow');
+  // prefer columns that do not break the sung lines (chord falling on the next row); more columns or split sections only when the letters get clearly bigger
+  const better=(a,b)=>{const ca=a.wr<=0.15,cb=b.wr<=0.15;if(ca!==cb)return ca;const k=(a.c>b.c?1.12:1)*(a.fl&&!b.fl?1.06:1);return a.c>b.c||(a.fl&&!b.fl)?a.s>b.s*k:!(b.s>a.s*((b.c>a.c?1.12:1)*(b.fl&&!a.fl?1.06:1)))};
+  for(const x of cand)if(!best||better(x,best))best=x;
+  if(!best)best={c:tryC[0],s:L0,over:1};
+  sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';sheet.classList.toggle('flow',!!best.fl);
   if(strict&&best.over)return {s:best.s,ok:false,box,sheet};
-  if(strict){fixWraps(sheet);const ok=fits();box.style.overflow=ok?'hidden':'auto';if(!ok)sheet.style.height='auto';return {s:best.s,ok,box,sheet}}
+  if(strict){fixWraps(sheet);const ok=fits();box.style.overflow=ok?'hidden':'auto';if(!ok)sheet.style.height='auto';return {s:best.s,ok,box,sheet,clean:!(best.wr>0.15)}}
   if(best.s<14){sheet.style.columnCount=W>=900?2:1;sheet.style.fontSize=Math.min(18,Math.max(15,W/40))+'px';sheet.style.height='auto';sheet.style.columnFill='balance';box.style.overflow='auto';fixWraps(sheet);return}
   fixWraps(sheet);
   if(!fits()){sheet.style.height='auto';box.style.overflow='auto'}else box.style.overflow='hidden';
@@ -890,7 +910,7 @@ function renderMain(){
   $('#acc').onclick=e=>{const b=e.target.closest('button');if(b){P().acc=b.dataset.v;persist('prefs',P());renderMain()}};
   $('#dAuto').onclick=()=>{P().simp=P().simp==='auto'?'full':'auto';persist('prefs',P());renderMain()};
   $('#dR').oninput=e=>{const m=DENS[+e.target.value];$('#dLbl').textContent=MODE_NAME(m);$('#dAuto').classList.remove('on')};
-  $('#dR').onchange=e=>{P().simp=DENS[+e.target.value];persist('prefs',P());renderPreview()};
+  $('#dR').onchange=e=>{$('#dAuto').classList.remove('on');P().simp=DENS[+e.target.value];persist('prefs',P());renderPreview()};
   $('#dF1').onchange=e=>{P().force1=e.target.checked;persist('prefs',P());renderPreview()};
   $('#pvm').onclick=e=>{const b=e.target.closest('button');if(b){pvMode=b.dataset.v;if(edit&&narrow)narrowShow='pv';renderMain()}};
   if($('#edB'))$('#edB').onclick=()=>{edit=!edit;narrowShow='edit';renderMain()};
@@ -1148,8 +1168,8 @@ function stLayout(B,x,id){const order=MODES.map(m=>m[0]),mode=rawMode(x.v),m0=Ma
   const MIN=Math.min(16,Math.max(13,B.clientWidth/60));
   const draw=m=>{B.innerHTML=stHTML(x,m,id);return fitSheet(B,B.firstElementChild,true,MIN)};const f=pickFit(draw,MIN,mode==='auto'?'auto':order[m0]);if(!f)return null;
   const sh=B.firstElementChild;let n=1,step=0;if(!f.fit){const pg=paginate(B,sh,MIN);n=pg.n;step=pg.step}
-  return {m:f.m,auto:mode==='auto',n,step,cc:sh.style.columnCount,fs:sh.style.fontSize,cf:sh.style.columnFill,h:sh.style.height,paged:sh.classList.contains('paged'),ov:B.style.overflow}}
-function stApply(B,x,L,noId){B.innerHTML=stHTML(x,L.m,!noId);const sh=B.firstElementChild;sh.style.columnCount=L.cc;sh.style.fontSize=L.fs;sh.style.columnFill=L.cf;sh.style.height=L.h;sh.classList.toggle('paged',L.paged);B.style.overflow=L.ov;fixWraps(sh)}
+  return {m:f.m,auto:mode==='auto',n,step,cc:sh.style.columnCount,fs:sh.style.fontSize,cf:sh.style.columnFill,h:sh.style.height,paged:sh.classList.contains('paged'),flow:sh.classList.contains('flow'),ov:B.style.overflow}}
+function stApply(B,x,L,noId){B.innerHTML=stHTML(x,L.m,!noId);const sh=B.firstElementChild;sh.style.columnCount=L.cc;sh.style.fontSize=L.fs;sh.style.columnFill=L.cf;sh.style.height=L.h;sh.classList.toggle('paged',L.paged);sh.classList.toggle('flow',!!L.flow);B.style.overflow=L.ov;fixWraps(sh)}
 // while the musician plays, lay out the next (and previous) song in a hidden box of the same size
 let preT=null;
 function stPrefetch(){clearTimeout(preT);preT=setTimeout(()=>{if(!$('#stage').classList.contains('on'))return;const B=$('#stB');
@@ -1205,7 +1225,7 @@ function settingsDlg(){const p=P();
   <h4>Datos extra en la hoja</h4><div class="chk">${[['key','Tono'],['bpm','BPM'],['time','Compás'],['artist','Artista'],['singer','Quién canta'],['notes','Notas para la banda']].map(([k,l])=>`<label><input type="checkbox" data-show="${k}"${p.show[k]?' checked':''}> ${l}</label>`).join('')}</div>
   ${G('pdf','📄 PDF')}<div style="display:flex;gap:12px;flex-wrap:wrap"><label class="f">Papel<select id="pPa"><option value="letter">Carta</option><option value="a4">A4</option></select></label>
   <label class="f">Distribución<select id="pLay"><option value="auto">Automática: 1 hoja, 1 o 2 columnas</option><option value="1">1 columna en 1 hoja</option><option value="2">2 columnas en 1 hoja</option><option value="multi">Varias hojas, letra grande</option></select></label></div>
-  ${G('lib','💾 Biblioteca y copias')}${DRIVE?`<h4>Google Drive</h4><p class="note">${gTok?'Conectado: tu biblioteca se guarda en el archivo atril-biblioteca.json de tu Drive y se sincroniza sola en todos los dispositivos donde entres con la misma cuenta.':'Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${gTok?'<button id="dSync">Sincronizar ahora</button><button id="dOff">Desconectar</button>':'<button class="pri" id="dOn">Conectar Google Drive</button>'}</div>`:''}
+  ${G('lib','💾 Biblioteca y copias')}${OUTSIDE?`<h4>ID de cliente de Google</h4><p class="note">Para guardar en Google Drive cada persona usa su propio ID de cliente OAuth (termina en .apps.googleusercontent.com). Se crea gratis en Google Cloud Console → APIs y servicios → Credenciales → ID de cliente OAuth (Aplicación web), añadiendo esta dirección como origen autorizado. Solo se guarda en este dispositivo. Déjalo vacío para guardar solo aquí.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="gcid" style="flex:1;min-width:220px" placeholder="123…apps.googleusercontent.com" autocomplete="off" spellcheck="false" value="${esc(GCID_OWN?GCID:'')}"><button id="gcidS">Guardar</button></div>${!GCID_OWN&&CFG_GCID?'<p class="note">Ahora se usa el ID que viene en el archivo config.js de esta web.</p>':''}`:''}${DRIVE?`<h4>Google Drive</h4><p class="note">${gTok?'Conectado: tu biblioteca se guarda en el archivo atril-biblioteca.json de tu Drive y se sincroniza sola en todos los dispositivos donde entres con la misma cuenta.':'Conecta tu cuenta de Google para guardar la biblioteca en tu Drive y verla en todos tus dispositivos.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${gTok?'<button id="dSync">Sincronizar ahora</button><button id="dOff">Desconectar</button>':'<button class="pri" id="dOn">Conectar Google Drive</button>'}</div>`:''}
   <h4>Copia de seguridad</h4><p class="note">${(window.claude&&window.claude.use)?'Tus canciones se guardan online en tu cuenta de Claude, como texto plano (unos pocos KB por canción). ':''}Puedes descargar todo en un solo archivo de texto con formato ChordPro, y volver a cargarlo aquí cuando quieras.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bk">Descargar copia (.txt)</button><button id="bkDel" style="color:#c92a2a">🗑 Borrar todo…</button><label class="f" style="display:inline-flex"><span class="note">Importar o restaurar (.txt, puedes elegir varios)</span><input type="file" id="bkIn" multiple accept=".txt,.cho,.chordpro,.crd,.pro,text/plain"></label></div>
   </div></details></div>
@@ -1222,6 +1242,8 @@ function settingsDlg(){const p=P();
   $('#pSz').oninput=e=>{p.size=+e.target.value;ch()};$('#pCols').onchange=e=>{p.cols=e.target.value;ch()};$('#pTh').onchange=e=>{p.theme=e.target.value;ch()};
   $('#pPa').onchange=e=>{p.paper=e.target.value;ch()};$('#pLay').onchange=e=>{p.pdfLayout=e.target.value;ch()};
   $('#dlg').querySelectorAll('[data-show]').forEach(c=>c.onchange=()=>{p.show[c.dataset.show]=c.checked;ch()});
+  if($('#gcidS'))$('#gcidS').onclick=()=>{const v=$('#gcid').value.trim();if(v&&!/\.apps\.googleusercontent\.com$/.test(v)){toast('Ese ID no parece correcto: debe terminar en .apps.googleusercontent.com',6000);return}
+    if(v===GCID&&GCID_OWN){closeDlg();return}try{localStorage.setItem('atril.gcid',v);localStorage.removeItem(LS+'.drive');localStorage.removeItem(LS+'.dfile')}catch(e){}toast(v?'ID guardado. Recargando…':'ID quitado. Recargando…');setTimeout(()=>location.reload(),900)};
   if($('#dOn'))$('#dOn').onclick=()=>{closeDlg();driveConnect()};if($('#dSync'))$('#dSync').onclick=()=>{closeDlg();driveSync()};if($('#dOff'))$('#dOff').onclick=()=>{driveDisconnect();closeDlg()};
   $('#bk').onclick=backup;$('#bkDel').onclick=()=>{const ns=songs().length,nl=sets().length;
     dlg(`<h2>Borrar toda la biblioteca</h2><p>Se borrarán <b>${ns} canciones</b> y <b>${nl} setlists</b>${DRIVE&&gTok?', también de tu Google Drive':''}. No se puede deshacer.</p><p class="note">Consejo: antes pulsa “Descargar copia” para guardar una copia.</p>

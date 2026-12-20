@@ -14,7 +14,7 @@ No necesita servidor, ni instalar nada, ni compilar.
 ## Dónde se guardan las canciones
 
 - **Sin configurar nada:** en el navegador del dispositivo (localStorage).
-- **Con Google Drive:** pega tu ID de cliente OAuth en `config.js` (`googleClientId`). La app mostrará "Toca para conectar Drive". Al conectar, guarda toda la biblioteca en un único archivo `atril-biblioteca.json` de tu Drive y la sincroniza sola en cada dispositivo donde entres con la misma cuenta.
+- **Con Google Drive:** cada persona pega su propio ID de cliente OAuth en la app, en *Ajustes → Biblioteca y copias → ID de cliente de Google* (se guarda solo en ese dispositivo). También puedes poner uno por defecto en `config.js` (`googleClientId`), pero entonces todos los que abran tu web usarán ese ID. La app mostrará "Toca para conectar Drive". Al conectar, guarda toda la biblioteca en un único archivo `atril-biblioteca.json` de tu Drive y la sincroniza sola en cada dispositivo donde entres con la misma cuenta.
 
 Requisitos en Google Cloud Console (mismo proyecto del ID de cliente):
 1. Activar **Google Drive API**.
