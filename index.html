@@ -588,7 +588,7 @@ function fmtFor(s,n){const k=A.trKey(songKey(s),n);const flat=k?A.useFlats(k):n<
 
 /* ---------- screen sheet ---------- */
 /* ---------- interface language (menus and buttons only; songs are never translated) ---------- */
-const EN={'ID de cliente de Google':'Google client ID','Para guardar en Google Drive cada persona usa su propio ID de cliente OAuth (termina en .apps.googleusercontent.com). Se crea gratis en Google Cloud Console → APIs y servicios → Credenciales → ID de cliente OAuth (Aplicación web), añadiendo esta dirección como origen autorizado. Solo se guarda en este dispositivo. Déjalo vacío para guardar solo aquí.':'To save to Google Drive each person uses their own OAuth client ID (it ends in .apps.googleusercontent.com). Create it for free in Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web application), adding this address as an authorized origin. It is stored only on this device. Leave it empty to save only here.','Guardar':'Save','Ahora se usa el ID que viene en el archivo config.js de esta web.':'The ID from this site’s config.js file is being used now.','Ese ID no parece correcto: debe terminar en .apps.googleusercontent.com':'That ID does not look right: it must end in .apps.googleusercontent.com','ID guardado. Recargando…':'ID saved. Reloading…','ID quitado. Recargando…':'ID removed. Reloading…','1 columna':'1 column','1 columna en 1 hoja':'1 column on 1 page','2 columnas':'2 columns','2 columnas en 1 hoja':'2 columns on 1 page',
+const EN={'ID de cliente de Google':'Google client ID','Para guardar en Google Drive cada persona usa su propio ID de cliente OAuth (termina en .apps.googleusercontent.com). Se crea gratis en Google Cloud Console → APIs y servicios → Credenciales → ID de cliente OAuth (Aplicación web), añadiendo esta dirección como origen autorizado. Solo se guarda en este dispositivo. Déjalo vacío para guardar solo aquí.':'To save to Google Drive each person uses their own OAuth client ID (it ends in .apps.googleusercontent.com). Create it for free in Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web application), adding this address as an authorized origin. It is stored only on this device. Leave it empty to save only here.','Guardar':'Save','Canción pegada con el formato mejorado':'Song pasted with improved format','Ahora se usa el ID que viene en el archivo config.js de esta web.':'The ID from this site’s config.js file is being used now.','Ese ID no parece correcto: debe terminar en .apps.googleusercontent.com':'That ID does not look right: it must end in .apps.googleusercontent.com','ID guardado. Recargando…':'ID saved. Reloading…','ID quitado. Recargando…':'ID removed. Reloading…','1 columna':'1 column','1 columna en 1 hoja':'1 column on 1 page','2 columnas':'2 columns','2 columnas en 1 hoja':'2 columns on 1 page',
 'Achica la letra para que quepa siempre en una hoja':'Shrinks the text so it always fits on one page','Acordes en negrita':'Bold chords','Acordes escritos en el texto: ya puedes moverlos':'Chords written into the text: you can move them now',
 'Ajustar la canción a la pantalla (tamaño automático)':'Fit the song to the screen (automatic size)','Ajustes':'Settings','⚙ Ajustes':'⚙ Settings','Anotaciones y melodías':'Notes and melodies','Anterior':'Previous','Antes':'Before','Después':'After','Aplicar':'Apply',
 'Artista':'Artist','Atril':'Stand','▶ Atril':'▶ Stand','Atril de acordes':'Chord stand','Auto':'Auto','Automática: 1 hoja, 1 o 2 columnas':'Automatic: 1 page, 1 or 2 columns','Automático':'Automatic',
@@ -961,7 +961,7 @@ function editorHTML(s){if(edFor!==s.id||!langs(s).includes(edL)){edFor=s.id;edL=
   <label class="f">Letra y acordes<textarea id="eBody" class="body" spellcheck="false">${esc(rawOf(s,edL))}</textarea></label>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="eAnn">✎ Añadir anotación</button><button id="eMel">♪ Añadir melodía</button></div>
   <div class="hint">Acordes en la línea de encima de la letra. Secciones en su propia línea (VERSO, CORO, PUENTE…). Escribe solo el nombre de una sección para repetirla, y añade x2 para indicar repeticiones. Una línea que empieza por <b>//</b> es una anotación; una línea de notas en minúscula (ccdddeeef) o que empieza por <b>♪</b> es una melodía y se transporta con la canción.</div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="eClean" class="pri">✨ Mejorar formato</button><button id="eDel" style="color:#c92a2a">Eliminar canción</button>${window.innerWidth<=1100?'<button id="ePv" class="pri">Ver hoja</button>':''}</div></div>`}
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="eDel" style="color:#c92a2a">Eliminar canción</button>${window.innerWidth<=1100?'<button id="ePv" class="pri">Ver hoja</button>':''}</div></div>`}
 function bindEditor(s){
   let t;const upd=()=>{s.title=$('#eT').value;s.artist=$('#eA').value;s.key=$('#eK').value.trim();s.bpm=$('#eB').value.trim();s.time=$('#eC').value.trim();s.singer=$('#eS').value;s.notes=$('#eN').value;if(edL===langs(s)[0])s.body=$('#eBody').value;else{const a=s.alts.find(a=>a.lang===edL);if(a)a.body=$('#eBody').value}
     persist('song',s);clearTimeout(t);t=setTimeout(()=>{renderPreview();renderList();$('.tool h1').textContent=s.title||'Sin título'},180)};
@@ -985,10 +985,15 @@ function bindEditor(s){
     for(const st of Object.values(S.sets))st.items.forEach(it=>{if(it.songId===s.id&&(it.lang||'').split('|').includes(edL)){it.lang='';persist('set',st)}});
     edL=langs(s)[0];persist('song',s);renderList();renderMain()});
   $('#eAnn').onclick=()=>ins('// ');$('#eMel').onclick=()=>ins('♪ ');
-  $('#eClean').onclick=()=>tidyDlg(s,$('#eBody').value,r=>{
-$('#eBody').value=r.body;if(r.meta.key&&(!s.key||r.meta.capo))$('#eK').value=r.meta.key;if((!s.artist||A.junkLine(s.artist))&&r.meta.artist!==undefined)$('#eA').value=r.meta.artist||'';
+  // the format is improved by itself when a song is pasted (no button)
+  const applyTidy=(r,whole)=>{if(whole&&r.meta.key)$('#eK').value=r.meta.key;
+$('#eBody').value=r.body;if(r.meta.title&&(!$('#eT').value.trim()||$('#eT').value==='Sin título'))$('#eT').value=r.meta.title;if(r.meta.key&&(!s.key||r.meta.capo))$('#eK').value=r.meta.key;if((!s.artist||A.junkLine(s.artist))&&r.meta.artist!==undefined)$('#eA').value=r.meta.artist||'';
     if(!$('#eA').value.trim()){const g=A.splitGlued($('#eT').value);if(g){$('#eT').value=g[0];$('#eA').value=g[1]}}
-    if(r.meta.capo&&!/capo/i.test($('#eN').value))$('#eN').value=($('#eN').value?$('#eN').value+' · ':'')+'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':'');upd()});
+    if(r.meta.capo&&!/capo/i.test($('#eN').value))$('#eN').value=($('#eN').value?$('#eN').value+' · ':'')+'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':'');upd()};
+  $('#eBody').addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData).getData('text');if(!t||(t.match(/\n/g)||[]).length<2)return;
+    const T=e.target,all=!T.value.trim()||(T.selectionStart===0&&T.selectionEnd===T.value.length);e.preventDefault();
+    if(all){applyTidy(A.tidy(t),true);toast('Canción pegada con el formato mejorado')}
+    else{const bf=T.value.slice(0,T.selectionStart),af=T.value.slice(T.selectionEnd);const pre=bf&&!bf.endsWith('\n')?'\n':'',post=af&&!af.startsWith('\n')?'\n':'';T.setRangeText(pre+A.tidy(t,{light:true}).body+post,T.selectionStart,T.selectionEnd,'end');T.dispatchEvent(new Event('input',{bubbles:true}))}});
   $('#eDel').onclick=()=>delSong(s);
   if($('#ePv'))$('#ePv').onclick=()=>{narrowShow='pv';renderMain()};
 }
@@ -1074,9 +1079,9 @@ function importDlg(prefill,after){
     catch(err){T.value='';toast('No pude leer ese PDF'+(err&&err.message==='vacío'?': parece una imagen escaneada, sin texto':''),6000)}};
   $('#iGo').onclick=()=>{const raw=$('#iT').value;if(!raw.trim()){toast('Pega primero el texto');return}
     {const nl=(raw.match(/\n/g)||[]).length,ch=raw.split(/\s+/).filter(t=>A.parseChord(t)).length;if(nl<3&&raw.length>250&&ch>=6){toast('Este texto viene sin saltos de línea (copiado de un PDF): así no se sabe dónde va cada acorde. Usa 📄 Abrir PDF con el archivo original.',9000);return}}
-    const r=A.tidy(raw,{light:true});
+    const r=A.tidy(raw);
     const s={id:uid('s'),title:r.meta.title||(prefill&&prefill.title)||'Sin título',artist:r.meta.artist||'',key:r.meta.key||'',bpm:r.meta.bpm||'',time:r.meta.time||'',singer:'',notes:r.meta.capo?'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':''):'',transpose:0,body:r.body,lang:iLang};
-    S.songs[s.id]=s;persist('song',s);closeDlg();tab='songs';
+    if(!s.artist){const g=A.splitGlued(s.title);if(g){s.title=g[0];s.artist=g[1]}}S.songs[s.id]=s;persist('song',s);closeDlg();tab='songs';
     if(after)after(s);else{$('#side').classList.remove('open');cur={t:'song',id:s.id};edit=true;narrowShow='edit';renderList();renderMain()}
     toast(`Detecté ${r.report.sections} secciones, ${r.report.chords} acordes, tono ${s.key||'?'}${r.report.dropped?`. Quité ${r.report.dropped} líneas de la web`:''}${r.report.latin?'. Pasé el cifrado latino a americano':''}.`,5000)};
 }

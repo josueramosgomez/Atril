@@ -791,9 +791,11 @@ function preTidy(raw,rep){
 function tItems(lines){const it=[];for(let i=0;i<lines.length;i++){const l=lines[i],s=l.trim();
     if(!s){it.push({k:'b'});continue}
     const h=headerOf(s);if(h&&!chordLine(l)){it.push({k:'h',s:l,h});continue}
-    if(annLine(s)!==null||melLine(s)!==null){it.push({k:'o',s:l});continue}
+    // "//text" opening a repeat bracket is a sung line, not a note (same rule as the parser)
+    const brk=x=>/^\/\//.test(x)&&/\/\/\s*(\S.*)?$/.test(x.slice(2));
+    if((annLine(s)!==null&&!brk(s))||melLine(s)!==null){it.push({k:'o',s:l});continue}
     const cl=chordLine(l);
-    if(cl){const nx=lines[i+1];if(nx!==undefined&&nx.trim()&&!chordLine(nx)&&!headerOf(nx.trim())&&annLine(nx.trim())===null&&melLine(nx)===null){it.push({k:'p',c:l,t:nx,cl});i++}else it.push({k:'c',c:l,cl});continue}
+    if(cl){const nx=lines[i+1];if(nx!==undefined&&nx.trim()&&!chordLine(nx)&&!headerOf(nx.trim())&&(annLine(nx.trim())===null||/^\/\//.test(nx.trim()))&&melLine(nx)===null){it.push({k:'p',c:l,t:nx,cl});i++}else it.push({k:'c',c:l,cl});continue}
     it.push({k:'t',t:l})}return it}
 function tLines(it){const o=[];for(const x of it){if(x.k==='b')o.push('');else if(x.k==='h'||x.k==='o')o.push(x.s);else if(x.k==='p'){o.push(x.c);o.push(x.t)}else if(x.k==='c')o.push(x.c);else o.push(x.t)}return o}
 // glue several chord+lyric pairs into one line, keeping chord positions
