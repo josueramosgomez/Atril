@@ -142,7 +142,7 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .sh-h .mr span+span::before{content:" · ";font-weight:400;opacity:.5}
 .sh-h .ml,.sh-h .nt{font-size:.85em;opacity:.75;margin-top:.15em}
 .sh-h .nt{opacity:.9;font-style:italic}
-.sec{break-inside:avoid;margin:0 0 .85em}.rg{border-left:.18em solid var(--cc);padding-left:.45em;margin-left:-.1em;break-inside:avoid}.sec.long,.sheet.paged .sec,.sheet.flow .sec{break-inside:auto}.sec h3{break-after:avoid}.sheet .ln{break-inside:avoid}
+.sec{break-inside:avoid;margin:0 0 .85em}.rg{border-left:.18em solid var(--cc);padding-left:.45em;margin-left:-.1em;break-inside:avoid}.sec.long,.sheet.paged .sec.long,.sheet.flow .sec{break-inside:auto}.sheet.paged .sec:not(.long){break-inside:avoid}.fbrk{break-before:column}.sec h3{break-after:avoid}.sheet .ln{break-inside:avoid}
 .sec h3{font-size:1em;margin:0 0 .25em;color:var(--hc);font-weight:700;display:flex;flex-wrap:wrap;gap:.1em .6em;align-items:baseline}
 .sec h3 em{font-weight:400;font-style:normal;font-size:.85em;opacity:.7}
 .sheet:not([data-hk]) .sec.ref h3 span,.sheet[data-hk=plain] .sec.ref h3 span{border:1.5px solid color-mix(in srgb,var(--hc) 55%,transparent);border-radius:.35em;padding:.05em .45em}
@@ -185,6 +185,7 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .bar{display:inline-flex;gap:.5em;align-items:baseline;min-width:4.4em;padding:0 .55em;border-left:2px solid color-mix(in srgb,var(--pi) 45%,transparent)}
 .bar.end{min-width:0;padding:0;align-self:stretch}
 .bar .c b{color:var(--cc);font-weight:var(--cw)}.bar .y{opacity:.5}
+.ln.cue{font-style:italic;opacity:.72}.ln.cue .nt2{font-style:normal}
 .nt2 .rep{display:inline-block;font-size:.82em;font-weight:700;padding:0 .4em;border-radius:.6em;background:color-mix(in srgb,var(--cc) 18%,transparent);color:var(--cc);margin-right:.3em}
 .ln.l2{display:block;color:color-mix(in srgb,var(--pi) 52%,var(--pb));font-style:italic;font-size:.9em;margin:-.05em 0 .3em;white-space:pre-wrap}
 .l2b{margin-top:.35em}
@@ -684,7 +685,7 @@ function sheetHTML(s,n,setNote){
       if(co){if(it.k==='tx')continue;if(it.k==='pair')it={k:'ch',cl:it.cl,t2:null}}
       if(it.k==='nt'){if(P().showAnn)h+=`<div class="ln an">✎ ${esc(it.t)}</div>`;continue}
       if(it.k==='mel'){if(P().showMel)h+=`<div class="ln mel">♪ ${esc(mel(it.t))}</div>`;continue}
-      if(it.k==='tx'){h+=`<div class="ln tx">${esc(it.t)}${it.note?` <span class="nt2">${noteH(it.note)}</span>`:''}</div>`+l2(it.t2);continue}
+      if(it.k==='tx'){h+=`<div class="ln tx${it.cue?' cue':''}">${it.cue?'↻ “'+esc(it.t)+'”':esc(it.t)}${it.note?` <span class="nt2">${noteH(it.note)}</span>`:''}</div>`+l2(it.t2);continue}
       if(b.lyricsOnly){if(it.k==='pair')h+=`<div class="ln tx">${esc(it.t.trim())}</div>`+l2(it.t2);continue}
       if(it.k==='ch'&&it.cl.bars){h+=`<div class="ln bars">${it.cl.bars.map(b=>`<span class="bar">${b.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}</span>`).join('')}<span class="bar end"></span>${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
       if(it.k==='ch'){h+=`<div class="ln co">${it.cl.tk.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
@@ -729,6 +730,7 @@ function fitSheet(box,sheet,strict,minS){sheet.querySelectorAll('.g.nc').forEach
   if(!best)best={c:tryC[0],s:L0,over:1};
   sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';sheet.classList.toggle('flow',!!best.fl);
   if(strict&&best.over)return {s:best.s,ok:false,box,sheet};
+  if(strict&&best.c>1&&!best.over){fixWraps(sheet);if(fixOrphans(sheet).length&&!fits()){const lo=maxFont(sheet,fits,L0*0.9,best.s,H);if(lo!=null){best.s=lo;sheet.style.fontSize=lo+'px'}else{setBrk(sheet,[]);sheet.style.fontSize=best.s+'px'}}}
   if(strict){fixWraps(sheet);const ok=fits();box.style.overflow=ok?'hidden':'auto';if(!ok)sheet.style.height='auto';return {s:best.s,ok,box,sheet,clean:!(best.wr>0.15)}}
   if(best.s<14){sheet.style.columnCount=W>=900?2:1;sheet.style.fontSize=Math.min(18,Math.max(15,W/40))+'px';sheet.style.height='auto';sheet.style.columnFill='balance';box.style.overflow='auto';fixWraps(sheet);return}
   fixWraps(sheet);
@@ -1164,7 +1166,19 @@ function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;let c=W>=1
   const pages=()=>Math.max(1,Math.ceil((sheet.scrollWidth-parseFloat(cs.paddingLeft)+gap()-1)/(cw()+gap())));
   sheet.style.fontSize=MIN+'px';fixWraps(sheet);const n0=pages();let lo=MIN,hi=Math.min(40,MIN*2);
   while(hi-lo>Math.max(0.4,lo*0.03)){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(pages()<=n0)lo=m;else hi=m}
-  sheet.style.fontSize=lo+'px';fixWraps(sheet);return {n:pages(),step:cw()+gap()}}
+  sheet.style.fontSize=lo+'px';fixWraps(sheet);const brk=fixOrphans(sheet);return {n:pages(),step:cw()+gap(),brk}}
+// a section must not leave a single line at the bottom of a column/page (nor a single line alone at the top of the next one)
+const brkEls=sheet=>[...sheet.querySelectorAll('.sec,.ln')];
+function setBrk(sheet,list){const all=brkEls(sheet);all.forEach(e=>e.classList.remove('fbrk'));(list||[]).forEach(i=>all[i]&&all[i].classList.add('fbrk'))}
+function fixOrphans(sheet){const all=brkEls(sheet);let marked=new Set();
+  for(let round=0;round<8;round++){let changed=false;
+    for(const sec of sheet.querySelectorAll('.sec')){if(sec.classList.contains('ref'))continue;const ls=[...sec.querySelectorAll('.ln')];if(ls.length<3)continue;
+      const R=ls.map(l=>l.getBoundingClientRect());const fr=[[0]];for(let i=1;i<ls.length;i++){if(R[i].top<R[i-1].top-2||Math.abs(R[i].left-R[i-1].left)>40)fr.push([]);fr[fr.length-1].push(i)}
+      if(fr.length<2)continue;
+      if(fr[0].length<2&&!sec.classList.contains('fbrk')){sec.classList.add('fbrk');marked.add(all.indexOf(sec));changed=true;break}
+      const last=fr[fr.length-1];if(last.length<2){const e=last[0]-1>=2?ls[last[0]-1]:sec;if(e&&!e.classList.contains('fbrk')){e.classList.add('fbrk');marked.add(all.indexOf(e));changed=true;break}}}
+    if(!changed)break}
+  return [...marked]}
 // layout of one song in a stage-sized box: computed once, kept, and replayed instantly
 function stItem(k){const it=stL[k];if(!it)return null;const s=getSong(it.id);if(!s)return null;return {it,s,v:ovl(vs(s,it.v),it.ov)}}
 const layKey=(B,x)=>planKey(x.v,x.it.n)+'\u0001'+(x.it.note||'')+'\u0001'+B.clientWidth+'x'+B.clientHeight;
@@ -1172,9 +1186,9 @@ const stHTML=(x,m,id)=>`<div class="sheet"${id?' id="stS"':''} ${sheetAttrs()}>$
 function stLayout(B,x,id){const order=MODES.map(m=>m[0]),mode=rawMode(x.v),m0=Math.max(0,order.indexOf(mode));
   const MIN=Math.min(16,Math.max(13,B.clientWidth/60));
   const draw=m=>{B.innerHTML=stHTML(x,m,id);return fitSheet(B,B.firstElementChild,true,MIN)};const f=pickFit(draw,MIN,mode==='auto'?'auto':order[m0]);if(!f)return null;
-  const sh=B.firstElementChild;let n=1,step=0;if(!f.fit){const pg=paginate(B,sh,MIN);n=pg.n;step=pg.step}
-  return {m:f.m,auto:mode==='auto',n,step,cc:sh.style.columnCount,fs:sh.style.fontSize,cf:sh.style.columnFill,h:sh.style.height,paged:sh.classList.contains('paged'),flow:sh.classList.contains('flow'),ov:B.style.overflow}}
-function stApply(B,x,L,noId){B.innerHTML=stHTML(x,L.m,!noId);const sh=B.firstElementChild;sh.style.columnCount=L.cc;sh.style.fontSize=L.fs;sh.style.columnFill=L.cf;sh.style.height=L.h;sh.classList.toggle('paged',L.paged);sh.classList.toggle('flow',!!L.flow);B.style.overflow=L.ov;fixWraps(sh)}
+  const sh=B.firstElementChild;let n=1,step=0,brk=[];if(!f.fit){const pg=paginate(B,sh,MIN);n=pg.n;step=pg.step;brk=pg.brk||[]}
+  return {m:f.m,auto:mode==='auto',n,step,cc:sh.style.columnCount,fs:sh.style.fontSize,cf:sh.style.columnFill,h:sh.style.height,paged:sh.classList.contains('paged'),flow:sh.classList.contains('flow'),ov:B.style.overflow,brk:brkEls(sh).map((e,i)=>e.classList.contains('fbrk')?i:-1).filter(i=>i>=0)}}
+function stApply(B,x,L,noId){B.innerHTML=stHTML(x,L.m,!noId);const sh=B.firstElementChild;sh.style.columnCount=L.cc;sh.style.fontSize=L.fs;sh.style.columnFill=L.cf;sh.style.height=L.h;sh.classList.toggle('paged',L.paged);sh.classList.toggle('flow',!!L.flow);B.style.overflow=L.ov;fixWraps(sh);if(L.brk&&L.brk.length)setBrk(sh,L.brk)}
 // while the musician plays, lay out the next (and previous) song in a hidden box of the same size
 let preT=null;
 function stPrefetch(){clearTimeout(preT);preT=setTimeout(()=>{if(!$('#stage').classList.contains('on'))return;const B=$('#stB');

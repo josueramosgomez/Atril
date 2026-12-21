@@ -309,6 +309,16 @@ function parseSong(body){
         if(it.k==='pair'){const a=normRep(it.cl.note);its.push(Object.assign({},it,{t,cl:Object.assign({},it.cl,{note:repNote(a.n||nr.n||2,a.rest)})}));continue}
         its.push(Object.assign({},it,{t,note:tag}));continue}
       its.push(it)}s.items=its}
+  // "x4" at the end of the last line of a stanza repeats the whole stanza: show it as a bracket so it is clear what repeats
+  for(const s of secs){const isL=x=>x.k==='pair'||x.k==='tx';const rn=x=>normRep([x.cl&&x.cl.note,x.note].filter(Boolean).join(' '));
+    const st=[];let c=[];for(const it of s.items){if(it.k==='gap'){if(c.length)st.push(c);c=[];continue}c.push(it)}if(c.length)st.push(c);
+    const lyrAll=s.items.filter(isL);
+    for(const g of st){const ly=g.filter(isL);if(ly.length<2||ly.some(x=>x.rg))continue;const last=ly[ly.length-1];const r=rn(last);if(r.n<2||r.rest)continue;
+      if(ly.slice(0,-1).some(x=>rn(x).n))continue;
+      const clear=x=>{if(x.cl&&normRep(x.cl.note).n)x.cl=Object.assign({},x.cl,{note:normRep(x.cl.note).rest});if(x.note&&normRep(x.note).n)x.note=normRep(x.note).rest};
+      if(ly.length===lyrAll.length){s.reps*=r.n;clear(last);continue}
+      const id=++rgN;const k=ly.length;g.forEach(x=>{if(isL(x)||x.k==='ch'){x.rg=id}});clear(last);last.rgEnd=true;
+      const nt='x'+r.n+' ('+(k===2?'las 2 líneas':'las '+k+' líneas')+')';if(last.k==='pair')last.cl=Object.assign({},last.cl,{note:[nt,last.cl.note].filter(Boolean).join(' · ')});else last.note=[nt,last.note].filter(Boolean).join(' · ')}}
   // a lone short chord line right after a lyric line is played at the end of that line: join it there
   for(const s of secs){const its=[];for(const it of s.items){const p=its[its.length-1];
       if(it.k==='ch'&&!it.cl.bars&&!it.cl.note&&p&&p.k==='pair'&&!p.cl.note){const ch=it.cl.tk.filter(k=>k.c);
@@ -561,16 +571,29 @@ function buildBlocks(song,mode){
 // Ultra: a chord progression is written once; when the following lines repeat it (in the same part,
 // or in a later part of the same kind) only their lyrics are shown
 function ultraChords(blocks){const seen=new Map();
+  // ultra: a chord progression is written once; what is played again with the same chords keeps only a cue (first words), not the lyrics
+  const isL=i=>i.k==='pair'||i.k==='tx';const key=i=>i.cl?i.cl.tk.filter(k=>k.c).map(k=>chordStr(k.c)).join(' '):'';
+  const repN=its=>{for(let q=its.length-1;q>=0;q--){const i=its[q];if(!isL(i))continue;const r=normRep([i.cl&&i.cl.note,i.note].filter(Boolean).join(' '));if(r.n)return r.n;return 0}return 0};
+  const cue=(its)=>{const f=its.find(isL);const w=(f.t||'').trim().split(/\s+/);const n=repN(its);return {k:'tx',cue:true,t:w.slice(0,5).join(' ')+(w.length>5?'…':''),note:(n>1?'x'+n+' · ':'')+'mismos acordes'}};
   return blocks.map(b=>{if(b.ref||b.inst||!b.items||!b.items.length)return b;
-    const lyr=b.items.filter(i=>i.k==='pair'||i.k==='tx');if(lyr.length<2)return b;
-    const key=i=>i.cl?i.cl.tk.filter(k=>k.c).map(k=>chordStr(k.c)).join(' '):'';const ks=lyr.map(key);if(ks.some(k=>!k))return b;
-    let per=0;for(let p=1;p<ks.length;p++){let ok=true;for(let i=p;i<ks.length;i++)if(ks[i]!==ks[i-p]){ok=false;break}if(ok){per=p;break}}
-    const pat=per?ks.slice(0,per).join('|'):ks.join('|');const base=(b.name.match(SEC_RE)||[''])[0].toLowerCase().replace(/[\s-]/g,'');
-    const prev=base&&seen.get(base+'#'+pat);if(base&&!prev)seen.set(base+'#'+pat,b.name);
-    const from=prev?0:per;if(!from&&!prev)return b;if(!prev&&from>=lyr.length)return b;
-    let n=0,first=true;const items=b.items.map(it=>{if(it.k!=='pair'&&it.k!=='tx')return it;const idx=n++;if(idx<from)return it;
-      const note=[it.cl&&it.cl.note,it.note].filter(Boolean).join(' · ');const o={k:'tx',t:(it.t||'').trim(),note:first?[prev?'acordes como '+prev:'mismos acordes',note].filter(Boolean).join(' · '):note};if(it.rg){o.rg=it.rg;o.rgEnd=it.rgEnd}if(it.ln!=null)o.ln=it.ln;first=false;return o});
-    return Object.assign({},b,{items})})}
+    const lyr=b.items.filter(isL);if(!lyr.length)return b;const ks=lyr.map(key);const allC=!ks.some(k=>!k);
+    const base=(b.name.match(SEC_RE)||[''])[0].toLowerCase().replace(/[\s-]/g,'');
+    let per=0;if(allC)for(let p=1;p<ks.length;p++){let ok=true;for(let i=p;i<ks.length;i++)if(ks[i]!==ks[i-p]){ok=false;break}if(ok){per=p;break}}
+    if(allC&&base){const pat=per?ks.slice(0,per).join('|'):ks.join('|');const prev=seen.get(base+'#'+pat);
+      if(prev){const v=per?Math.ceil(ks.length/per):1;return Object.assign({},b,{items:[],like:prev+(v>1?' ('+v+' vueltas)':''),lyricsOnly:true})}
+      seen.set(base+'#'+pat,b.name)}
+    // stanzas (separated by blank lines)
+    const st=[];let c=[];for(const it of b.items){if(it.k==='gap'){if(c.length)st.push(c);c=[];continue}c.push(it)}if(c.length)st.push(c);
+    const sigs=new Set();const out=[];let changed=false;
+    for(const g of st){if(out.length)out.push({k:'gap'});const ly=g.filter(isL);const gk=ly.map(key);const ok=ly.length&&!gk.some(k=>!k);
+      const sig=gk.join('|');
+      if(ok&&sigs.has(sig)){out.push(cue(g));changed=true;continue}if(ok)sigs.add(sig);
+      // a progression repeated inside the stanza: chords + lyrics once, then one cue per turn
+      let p=0;if(ok&&ly.length>=2)for(let q=1;q<ly.length;q++){let o=true;for(let i=q;i<ly.length;i++)if(gk[i]!==gk[i-q]){o=false;break}if(o){p=q;break}}
+      if(!p||ly.some(x=>x.rg)){out.push(...g);continue}
+      let n=0,chunk=[];const flush=()=>{if(chunk.length){out.push(cue(chunk));chunk=[]}};
+      for(const it of g){if(!isL(it)){if(n<=p)out.push(it);continue}const idx=n++;if(idx<p){out.push(it);continue}chunk.push(it);if((idx+1)%p===0)flush()}flush();changed=true}
+    return changed?Object.assign({},b,{items:out}):b})}
 function chordOnly(s){return s.items.length>0&&s.items.some(i=>i.cl)&&!s.items.some(i=>(i.k==='pair'||i.k==='tx')&&(i.t||'').trim())}
 function findLast(s){for(let i=s.items.length-1;i>=0;i--){const it=s.items[i];if(it.cl){const cs=it.cl.tk.filter(k=>k.c);if(cs.length)return cs[cs.length-1].c}}return null}
 
