@@ -135,6 +135,7 @@ main{display:flex;flex-direction:column;min-height:0;height:100%}
 .pvnav{position:absolute;right:28px;bottom:26px;display:none;align-items:center;gap:2px;z-index:2}.pvnav.on{display:flex}.pvnav button{background:#16a34a;color:#fff;border:0;font-size:22px;font-weight:800;min-width:46px;height:38px;box-shadow:0 2px 8px #16a34a66}.pvnav button:first-child{border-radius:10px 0 0 10px}.pvnav button:last-child{border-radius:0 10px 10px 0}.pvnav button:disabled{opacity:.35}.pvnav span{background:#16a34a;color:#fff;font-weight:700;font-size:13px;height:38px;display:flex;align-items:center;padding:0 8px}
 .sheet{padding:clamp(16px,2.6vw,34px);font-family:var(--sf);line-height:1.2;column-gap:2.4em;column-fill:auto}
 .pv:not(.fit) .sheet{column-fill:balance}
+.sheet.paged .sh-h{column-span:none}.bg{display:inline-flex;gap:.15em .95em;white-space:nowrap}
 .sh-h{column-span:all;margin-bottom:.9em;border-bottom:1px solid color-mix(in srgb,var(--pi) 18%,transparent);padding-bottom:.45em}
 .sh-h .tt{display:flex;flex-wrap:wrap;gap:.2em 1em;align-items:baseline;justify-content:space-between}
 .sh-h h2{font-size:1.65em;margin:0;line-height:1.05;letter-spacing:-.01em}
@@ -555,7 +556,8 @@ function forceFit(box,sheet){const W=box.clientWidth,H=box.clientHeight;sheet.cl
   const fits=()=>sheet.scrollHeight<=H+1&&sheet.scrollWidth<=W+1;let best=null;
   sheet.classList.remove('flow');
   for(const c of (W>=800?[1,2,3,4]:[1,2,3]))for(const fl of c>1?[false,true]:[false]){sheet.style.columnCount=c;sheet.classList.toggle('flow',fl);const lo=maxFont(sheet,fits,3,56,H);if(lo==null)continue;const wr=wrapShare(sheet);
-    const better=!best||(wr<=0.15&&(best.wr>0.15||lo>best.s*(fl&&!best.fl?1.06:1)))||(best.wr>0.15&&wr>0.15&&lo>best.s);if(better)best={c,s:lo,wr,fl}}
+    // forced to one page: the biggest letters win; columns that break the sung lines must give clearly bigger letters
+    const pen=w=>w>0.5?1.4:w>0.15?1.15:1;const better=!best||lo/pen(wr)/(fl?1.06:1)>best.s/pen(best.wr)/(best.fl?1.06:1);if(better)best={c,s:lo,wr,fl}}
   if(!best)best={c:3,s:3};sheet.style.columnCount=best.c;sheet.classList.toggle('flow',!!best.fl);sheet.style.fontSize=best.s+'px';fixWraps(sheet);box.style.overflow='hidden';return true}
 function pickFit(draw,MIN,mode){const force=!!P().force1;
   if(mode!=='auto'){const r=draw(mode);if(!r)return null;if(r.ok&&r.s>=MIN)return {m:mode,fit:true};if(force){forceFit(r.box,r.sheet);return {m:mode,fit:true}}return {m:mode,fit:false}}
@@ -565,7 +567,9 @@ function pickFit(draw,MIN,mode){const force=!!P().force1;
   if(force){// shrink each format to one screen and keep the most complete one whose letters are not much smaller than the best
     const sz=[];for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;forceFit(r.box,r.sheet);sz.push(parseFloat(r.sheet.style.fontSize)||0)}
     const top=Math.max(...sz);const k=sz.findIndex(v=>v>=top*0.9);const m=AUTO_ORDER[k<0?0:k];const r=draw(m);forceFit(r.box,r.sheet);return {m,fit:true}}
-  draw('full');return {m:'full',fit:false}}
+  // nothing fits one screen: the most complete format that fits in 2 pages; if none, the one with fewest pages
+  {let pick=null,fewest=null,prevH='',prevN=0;for(const m of AUTO_ORDER){const r=draw(m);if(!r)return null;const hh=r.sheet.innerHTML;const n=hh===prevH?prevN:pagesAt(r.box,r.sheet,MIN);prevH=hh;prevN=n;if(n<=2&&!pick)pick=m;if(!fewest||n<fewest.n)fewest={m,n}}
+    const m=pick||(fewest?fewest.m:'full');draw(m);return {m,fit:false}}}
 // what the Atril will show on this device: format and number of pages (measured off screen)
 const planC=new Map(),layC=new Map();
 const planKey=(v,n)=>[v.id,v.body,v._simp||'',JSON.stringify(v._hide||[]),n,P().simp,!!P().force1,P().style,P().font,P().acc,P().showAnn,P().showMel,innerWidth,innerHeight,fontReady()].join('\u0001');
@@ -688,7 +692,7 @@ function sheetHTML(s,n,setNote){
       if(it.k==='tx'){h+=`<div class="ln tx${it.cue?' cue':''}">${it.cue?'↻ “'+esc(it.t)+'”':esc(it.t)}${it.note?` <span class="nt2">${noteH(it.note)}</span>`:''}</div>`+l2(it.t2);continue}
       if(b.lyricsOnly){if(it.k==='pair')h+=`<div class="ln tx">${esc(it.t.trim())}</div>`+l2(it.t2);continue}
       if(it.k==='ch'&&it.cl.bars){h+=`<div class="ln bars">${it.cl.bars.map(b=>`<span class="bar">${b.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}</span>`).join('')}<span class="bar end"></span>${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
-      if(it.k==='ch'){h+=`<div class="ln co">${it.cl.tk.map(k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`).join('')}${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
+      if(it.k==='ch'){const tkH=k=>k.c?`<span class="c">${esc(k.c.pre)}<b>${esc(fmt(k.c))}</b>${esc(k.c.post)}</span>`:`<span class="y">${esc(k.t)}</span>`;const grp=[[]];it.cl.tk.forEach(k=>{if(k.t==='|'){grp.push([k]);grp.push([])}else grp[grp.length-1].push(k)});h+=`<div class="ln co">${grp.filter(g=>g.length).map(g=>g.length===1&&g[0].t==='|'?tkH(g[0]):`<span class="bg">${g.map(tkH).join('')}</span>`).join('')}${it.cl.note?`<span class="nt2">${noteH(it.cl.note)}</span>`:''}</div>`;continue}
       const ss=A.segs(it,fmt);let g='',out='';
       ss.forEach(x=>{g+=`<span class="s${x.join?' j':''}"><span class="c${x.sym?' y':''}${x.c?'':' e'}">${x.c?(x.sym?esc(x.c):'<b>'+esc(x.c)+'</b>'):''}</span><span class="l">${esc(x.t)||' '}</span></span>`;if(!x.join&&!x.glue){out+=`<span class="g">${g}</span>`;g=''}});
       if(g)out+=`<span class="g">${g}</span>`;
@@ -722,7 +726,7 @@ function fitSheet(box,sheet,strict,minS){sheet.querySelectorAll('.g.nc').forEach
   for(const c of tryC)for(const fl of (strict&&c>1)?[false,true]:[false]){sheet.style.columnCount=c;sheet.classList.toggle('flow',fl);
     if(strict){sheet.style.fontSize=L0+'px';if(!fits())continue}// quick check: does it fit at all at the smallest size?
     const lo=maxFont(sheet,fits,L0,56,H);
-    if(lo==null)continue;sheet.style.fontSize=lo+'px';const wr=c>1&&strict?wrapShare(sheet):0;if(wr>0.35)continue;cand.push({c,s:lo,fl,wr})}
+    if(lo==null)continue;sheet.style.fontSize=lo+'px';const wr=c>1&&strict?wrapShare(sheet):0;if(wr>0.5)continue;cand.push({c,s:lo,fl,wr})}
   sheet.classList.remove('flow');
   // prefer columns that do not break the sung lines (chord falling on the next row); more columns or split sections only when the letters get clearly bigger
   const better=(a,b)=>{const ca=a.wr<=0.15,cb=b.wr<=0.15;if(ca!==cb)return ca;const k=(a.c>b.c?1.12:1)*(a.fl&&!b.fl?1.06:1);return a.c>b.c||(a.fl&&!b.fl)?a.s>b.s*k:!(b.s>a.s*((b.c>a.c?1.12:1)*(b.fl&&!a.fl?1.06:1)))};
@@ -730,7 +734,7 @@ function fitSheet(box,sheet,strict,minS){sheet.querySelectorAll('.g.nc').forEach
   if(!best)best={c:tryC[0],s:L0,over:1};
   sheet.style.columnCount=best.c;sheet.style.fontSize=best.s+'px';sheet.classList.toggle('flow',!!best.fl);
   if(strict&&best.over)return {s:best.s,ok:false,box,sheet};
-  if(strict&&best.c>1&&!best.over){fixWraps(sheet);if(fixOrphans(sheet).length&&!fits()){const lo=maxFont(sheet,fits,L0*0.9,best.s,H);if(lo!=null){best.s=lo;sheet.style.fontSize=lo+'px'}else{setBrk(sheet,[]);sheet.style.fontSize=best.s+'px'}}}
+  if(strict&&best.c>1&&!best.over){fixWraps(sheet);if(fixOrphans(sheet).length&&!fits()){const lo=maxFont(sheet,fits,L0,best.s,H);if(lo!=null){best.s=lo;sheet.style.fontSize=lo+'px'}else{setBrk(sheet,[]);sheet.style.fontSize=best.s+'px'}}}
   if(strict){fixWraps(sheet);const ok=fits();box.style.overflow=ok?'hidden':'auto';if(!ok)sheet.style.height='auto';return {s:best.s,ok,box,sheet,clean:!(best.wr>0.15)}}
   if(best.s<14){sheet.style.columnCount=W>=900?2:1;sheet.style.fontSize=Math.min(18,Math.max(15,W/40))+'px';sheet.style.height='auto';sheet.style.columnFill='balance';box.style.overflow='auto';fixWraps(sheet);return}
   fixWraps(sheet);
@@ -991,7 +995,7 @@ function bindEditor(s){
   const applyTidy=(r,whole)=>{if(whole&&r.meta.key)$('#eK').value=r.meta.key;
 $('#eBody').value=r.body;if(r.meta.title&&(!$('#eT').value.trim()||$('#eT').value==='Sin título'))$('#eT').value=r.meta.title;if(r.meta.key&&(!s.key||r.meta.capo))$('#eK').value=r.meta.key;if((!s.artist||A.junkLine(s.artist))&&r.meta.artist!==undefined)$('#eA').value=r.meta.artist||'';
     if(!$('#eA').value.trim()){const g=A.splitGlued($('#eT').value);if(g){$('#eT').value=g[0];$('#eA').value=g[1]}}
-    if(r.meta.capo&&!/capo/i.test($('#eN').value))$('#eN').value=($('#eN').value?$('#eN').value+' · ':'')+'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':'');upd()};
+    if(r.meta.capo&&!/capo/i.test($('#eN').value))$('#eN').value=($('#eN').value?$('#eN').value+' · ':'')+capoNote(r.meta);if(whole&&capoXp(r.meta)&&s.id!=='example'){s.transpose=capoXp(r.meta)}upd();if(whole&&capoXp(r.meta))renderMain()};
   $('#eBody').addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData).getData('text');if(!t||(t.match(/\n/g)||[]).length<2)return;
     const T=e.target,all=!T.value.trim()||(T.selectionStart===0&&T.selectionEnd===T.value.length);e.preventDefault();
     if(all){applyTidy(A.tidy(t),true);toast('Canción pegada con el formato mejorado')}
@@ -1001,6 +1005,9 @@ $('#eBody').value=r.body;if(r.meta.title&&(!$('#eT').value.trim()||$('#eT').valu
 }
 
 /* ---------- improve format: before / after ---------- */
+// guitar charts with capo: the chords are shapes; a pianist needs the real key, so they are shown transposed (the original stays, Tono can undo it)
+const capoXp=m=>m&&m.capo&&m.sounds?((+m.capo+5)%12+12)%12-5:0;
+const capoNote=m=>m&&m.capo?(m.sounds?`Original de guitarra con capo ${m.capo} (formas de ${m.key}). Se muestra en el tono real: ${m.sounds}.`:'Capo '+m.capo):'';
 function tidyDlg(s,raw,apply){const r=A.tidy(raw);const R=r.report;
   if(r.body.trim()===raw.trim()){toast('El formato ya está bien: no hay nada que mejorar');return}
   const ch=[];if(R.dropped)ch.push(`Quité ${R.dropped} líneas de la web (cabeceras, enlaces, diagramas…)`);if(R.tabs)ch.push('Quité las tablaturas');if(R.labels)ch.push(`Puse ${R.labels} etiquetas en formato estándar`);
@@ -1082,7 +1089,7 @@ function importDlg(prefill,after){
   $('#iGo').onclick=()=>{const raw=$('#iT').value;if(!raw.trim()){toast('Pega primero el texto');return}
     {const nl=(raw.match(/\n/g)||[]).length,ch=raw.split(/\s+/).filter(t=>A.parseChord(t)).length;if(nl<3&&raw.length>250&&ch>=6){toast('Este texto viene sin saltos de línea (copiado de un PDF): así no se sabe dónde va cada acorde. Usa 📄 Abrir PDF con el archivo original.',9000);return}}
     const r=A.tidy(raw);
-    const s={id:uid('s'),title:r.meta.title||(prefill&&prefill.title)||'Sin título',artist:r.meta.artist||'',key:r.meta.key||'',bpm:r.meta.bpm||'',time:r.meta.time||'',singer:'',notes:r.meta.capo?'Capo '+r.meta.capo+(r.meta.sounds?' (suena en '+r.meta.sounds+')':''):'',transpose:0,body:r.body,lang:iLang};
+    const s={id:uid('s'),title:r.meta.title||(prefill&&prefill.title)||'Sin título',artist:r.meta.artist||'',key:r.meta.key||'',bpm:r.meta.bpm||'',time:r.meta.time||'',singer:'',notes:capoNote(r.meta),transpose:capoXp(r.meta),body:r.body,lang:iLang};
     if(!s.artist){const g=A.splitGlued(s.title);if(g){s.title=g[0];s.artist=g[1]}}S.songs[s.id]=s;persist('song',s);closeDlg();tab='songs';
     if(after)after(s);else{$('#side').classList.remove('open');cur={t:'song',id:s.id};edit=true;narrowShow='edit';renderList();renderMain()}
     toast(`Detecté ${r.report.sections} secciones, ${r.report.chords} acordes, tono ${s.key||'?'}${r.report.dropped?`. Quité ${r.report.dropped} líneas de la web`:''}${r.report.latin?'. Pasé el cifrado latino a americano':''}.`,5000)};
@@ -1157,6 +1164,9 @@ function stageOpen(list,i){stL=list.filter(x=>getSong(x.id));if(!stL.length)retu
   let done=false;const go=()=>{if(done)return;done=true;stageRender()};let fs=null;try{fs=document.fullscreenElement?null:document.documentElement.requestFullscreen?.()}catch(e){}
   if(fs&&fs.then){fs.then(()=>requestAnimationFrame(go),go);setTimeout(go,350)}else go()}
 // song too long for one screen: pages side by side, like the PDF, turned with the buttons
+// quick page count at the smallest readable size (same columns as paginate), without the font search
+function pagesAt(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;const c=W>=1150?3:W>=560?2:1;sheet.style.height=H+'px';sheet.style.columnFill='auto';sheet.classList.add('paged');sheet.style.columnCount=c;sheet.style.fontSize=MIN+'px';
+  const cs=getComputedStyle(sheet);const g=parseFloat(cs.columnGap)||0,w=W-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);return Math.max(1,Math.ceil((sheet.scrollWidth-parseFloat(cs.paddingLeft)+g-1)/(w+g)))}
 function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;let c=W>=1150?3:W>=560?2:1;
   sheet.style.height=H+'px';sheet.style.columnFill='auto';sheet.classList.add('paged');
   {const cs0=getComputedStyle(sheet);const pgs=k=>{sheet.style.columnCount=k;sheet.style.fontSize=MIN+'px';fixWraps(sheet);const g=parseFloat(cs0.columnGap)||0,w=W-parseFloat(cs0.paddingLeft)-parseFloat(cs0.paddingRight);return Math.ceil((sheet.scrollWidth-parseFloat(cs0.paddingLeft)+g-1)/(w+g))};
@@ -1166,17 +1176,19 @@ function paginate(B,sheet,MIN){const W=B.clientWidth,H=B.clientHeight;let c=W>=1
   const pages=()=>Math.max(1,Math.ceil((sheet.scrollWidth-parseFloat(cs.paddingLeft)+gap()-1)/(cw()+gap())));
   sheet.style.fontSize=MIN+'px';fixWraps(sheet);const n0=pages();let lo=MIN,hi=Math.min(40,MIN*2);
   while(hi-lo>Math.max(0.4,lo*0.03)){const m=(lo+hi)/2;sheet.style.fontSize=m+'px';if(pages()<=n0)lo=m;else hi=m}
-  sheet.style.fontSize=lo+'px';fixWraps(sheet);const brk=fixOrphans(sheet);return {n:pages(),step:cw()+gap(),brk}}
+  sheet.style.fontSize=lo+'px';fixWraps(sheet);const brk=fixOrphans(sheet,pages);return {n:pages(),step:cw()+gap(),brk}}
 // a section must not leave a single line at the bottom of a column/page (nor a single line alone at the top of the next one)
 const brkEls=sheet=>[...sheet.querySelectorAll('.sec,.ln')];
 function setBrk(sheet,list){const all=brkEls(sheet);all.forEach(e=>e.classList.remove('fbrk'));(list||[]).forEach(i=>all[i]&&all[i].classList.add('fbrk'))}
-function fixOrphans(sheet){const all=brkEls(sheet);let marked=new Set();
+function fixOrphans(sheet,pagesFn){const all=brkEls(sheet);let marked=new Set();const n0=pagesFn?pagesFn():0,skip=new Set();
+  // a fix is kept only if it does not add a page
+  const keep=e=>{if(!pagesFn||pagesFn()<=n0)return true;e.classList.remove('fbrk');skip.add(e);return false};
   for(let round=0;round<8;round++){let changed=false;
     for(const sec of sheet.querySelectorAll('.sec')){if(sec.classList.contains('ref'))continue;const ls=[...sec.querySelectorAll('.ln')];if(ls.length<3)continue;
       const R=ls.map(l=>l.getBoundingClientRect());const fr=[[0]];for(let i=1;i<ls.length;i++){if(R[i].top<R[i-1].top-2||Math.abs(R[i].left-R[i-1].left)>40)fr.push([]);fr[fr.length-1].push(i)}
       if(fr.length<2)continue;
-      if(fr[0].length<2&&!sec.classList.contains('fbrk')){sec.classList.add('fbrk');marked.add(all.indexOf(sec));changed=true;break}
-      const last=fr[fr.length-1];if(last.length<2){const e=last[0]-1>=2?ls[last[0]-1]:sec;if(e&&!e.classList.contains('fbrk')){e.classList.add('fbrk');marked.add(all.indexOf(e));changed=true;break}}}
+      if(fr[0].length<2&&!sec.classList.contains('fbrk')&&!skip.has(sec)){sec.classList.add('fbrk');if(keep(sec)){marked.add(all.indexOf(sec));changed=true;break}}
+      const last=fr[fr.length-1];if(last.length<2){const e=last[0]-1>=2?ls[last[0]-1]:sec;if(e&&!e.classList.contains('fbrk')&&!skip.has(e)){e.classList.add('fbrk');if(keep(e)){marked.add(all.indexOf(e));changed=true;break}}}}
     if(!changed)break}
   return [...marked]}
 // layout of one song in a stage-sized box: computed once, kept, and replayed instantly

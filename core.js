@@ -191,6 +191,11 @@ function clean(raw){
     if((m=s.match(/^(?:comp[aá]s|time signature|time)\s*[:=]?\s*(\d+\/\d+)/i))){meta.time=m[1];continue}
     out.push({k:'t',s:l});
   }
+  // web page junk before the first section label (key selector "Cm C#m Dm…", buttons, counters): no lyrics there -> it is not the song
+  {const h0=out.findIndex(o=>o.k==='h');
+    if(h0>0){const pre=out.slice(0,h0);const pair=pre.some((o,i)=>o.k==='c'&&pre[i+1]&&pre[i+1].k==='t'&&/[a-záéíóúñ]{3}/i.test(pre[i+1].s)&&!JUNK_SOFT.test(pre[i+1].s));
+      const single=pre.filter(o=>o.k==='c'&&o.cl&&o.cl.tk.length===1).length;
+      if(!pair||single>=4)for(let i=0;i<h0;i++)if(out[i].k==='c'){out[i]={k:'b'};rep.dropped++}}}
   // body region: first..last musical line
   let first=out.findIndex(o=>o.k==='h'||o.k==='c'),last=-1;
   for(let i=out.length-1;i>=0;i--)if(out[i].k==='h'||out[i].k==='c'){last=i;break}
@@ -200,8 +205,12 @@ function clean(raw){
   for(let i=last+1,bl=0;i<out.length;i++){const o=out[i];if(o.k==='b'){bl++;if(bl>=2)break;continue}if(JUNK_SOFT.test(o.s)||JUNK_STRONG.test(o.s))break;bl=0;end=i}
   // head: title / artist / meta from lines before first
   const head=out.slice(0,first).filter(o=>o.k==='t').map(o=>o.s.trim());
+  {let tt='',ta='';for(const x of head){const m=x.match(/^(.+?)\s+(?:chords|acordes|tab|tabs|letra|lyrics)\s+(?:by|de|por)\s+(.+)$/i);if(m&&!tt&&!JUNK_SOFT.test(m[2])&&!/\d{2,}/.test(m[2])){tt=m[1].trim();ta=m[2].trim()}}
+    if(tt){for(const x of head){const p=x.split(/\s+[-–—]\s+/);if(p.length===2&&ta.toLowerCase().startsWith(p[1].trim().toLowerCase().slice(0,6))&&tt.toLowerCase().startsWith(p[0].trim().toLowerCase())&&p[0].trim().length<tt.length){const rest=tt.slice(p[0].trim().length).trim();tt=p[0].trim()+(rest?' ('+rest+')':'');break}}
+      if(!meta.title)meta.title=tt;if(!meta.artist)meta.artist=ta}}
+  const UGJ=/^(?:[\d.,\s]+|key|chords|lyrics|font size|tr\.?\s*-?\d*|speed|simplify|chords?\s*only|show (?:chords|lyrics)|hide.*|edit|fix|report.*|original key\b.*)$/i;
   for(const s of head){
-    if(JUNK_STRONG.test(s)){rep.dropped++;continue}
+    if(JUNK_STRONG.test(s)||UGJ.test(s)){rep.dropped++;continue}
     let m=s.match(/^(.+?)\s*\[([^\]]*)\]\s*$/);
     if(m&&/(\d+\s*bpm|\d\/\d|^[A-G][#b]?m?\b)/i.test(m[2])){
       if(!meta.title)meta.title=m[1];
@@ -363,7 +372,7 @@ function splitPhrases(it){
 // inside one section: the same lines sung again right after -> written once with xN; if the chords change, the repeat shows chords only
 function foldRepeats(s){
   const its=s.items;const ix=[];its.forEach((it,i)=>{if(it.k!=='gap')ix.push(i)});const n=ix.length;if(n<2)return s;
-  const lk=i=>i.k==='ch'?'CH:'+i.cl.tk.map(k=>k.t).join(' '):(i.t||'').toLowerCase().normalize('NFD').replace(/[^a-z0-9ñ]+/g,'');
+  const lk=i=>i.k==='ch'?'CH:'+i.cl.tk.map(k=>k.t).join(' '):(i.t||'').toLowerCase().trim().replace(/^(and|so|but|oh|y|e|pero|oh)\s+/,'').normalize('NFD').replace(/[^a-z0-9ñ]+/g,'');
   const ck=i=>i.cl?i.cl.tk.filter(k=>k.c).map(k=>chordStr(k.c)).join(' '):'';
   const lyr=i=>i.k==='pair'||i.k==='tx';
   const out=[];let j=0,changed=false;
@@ -566,7 +575,9 @@ function buildBlocks(song,mode){
   for(const b of blocks){const p=out[out.length-1];
     if(p&&b.src&&p.src===b.src&&p.name===b.name&&(b.ref||(b.inst&&b.same&&p.inst))){p.reps+=b.reps;if(b.endChord)p.endChord=b.endChord,p.endLast=true;else p.endLast=false;continue}
     out.push(Object.assign({},b,{endLast:!!b.endChord}));}
-  return mode==='ultra'?ultraChords(out):out;
+  const res=mode==='ultra'?ultraChords(out):out;
+  // no double blank lines, none at the start or end of a part
+  return res.map(b=>{if(!b.items||!b.items.some(i=>i.k==='gap'))return b;const it=[];for(const x of b.items){if(x.k==='gap'&&(!it.length||it[it.length-1].k==='gap'))continue;it.push(x)}while(it.length&&it[it.length-1].k==='gap')it.pop();return Object.assign({},b,{items:it})});
 }
 // Ultra: a chord progression is written once; when the following lines repeat it (in the same part,
 // or in a later part of the same kind) only their lyrics are shown
@@ -920,7 +931,13 @@ function postTidy(body,rep){
   return b}
 function tidy(raw,opt){const rep={dropped:0};const pre=preTidy(raw,rep);const r=clean(pre.text);
   const meta=Object.assign({},r.meta);if(pre.meta.key)meta.key=pre.meta.key;if(pre.meta.capo)meta.capo=pre.meta.capo;if(pre.meta.sounds)meta.sounds=pre.meta.sounds;
+  if(meta.capo&&!meta.sounds){const dk=detectKey(parseSong(r.body));const c=+meta.capo;
+    // same tonality (relative major/minor count as the same)
+    const pc=k=>{const ki=keyInfo(k);return ki?((ki.i+(ki.minor?3:0))%12):-1};
+    if(meta.key&&dk&&pc(trKey(meta.key,-c))===pc(dk)){meta.sounds=meta.key;meta.key=trKey(meta.key,-c)}
+    else if(dk&&(!meta.key||pc(meta.key)===pc(dk))){meta.key=meta.key||dk;meta.sounds=trKey(meta.key,c)}}
   {const m=(meta.title||'').match(/^(.+?)\s+(?:by|de|por)\s+(.+)$/i);if(m&&/\s(by|chords|acordes)\b/i.test(meta.title)){meta.title=m[1].replace(/\s+(chords|acordes)$/i,'');meta.artist=m[2]}}
+  meta.artist=String(meta.artist||'').replace(/\s*\[a\]\s*\d.*$/i,'').replace(/\s*(?:dificultad|difficulty)\s*:.*$/i,'').trim();
   const body=opt&&opt.light?r.body:postTidy(r.body,rep);rep.dropped+=r.report.dropped;rep.latin=r.report.latin;rep.sections=r.report.sections;rep.chords=r.report.chords;
   return {meta,body,report:rep}}
 
